@@ -1,0 +1,41 @@
+# Open questions and risks
+
+What we don't know, and what could go wrong. Disagreement is welcome here. When a question is answered, record the result in [decisions](decisions.md) and remove it from this page.
+
+## Questions
+
+### Before Phase 1 ends
+
+- **Q1** Who labels the documents?
+- **Q2** Who is the second tester, and do they agree to their letters being used?
+- **Q3** Are the [targets](evaluation.md#targets) right?
+
+### Before Phase 2
+
+- **Q5** Which letters caused them real trouble?
+- **Q6** Are local models good enough, or does the hosted version need a different one? First sign, from [invented letters only](evaluation.md#results): Qwen4 35B reads all three languages and explains better than the model built into macOS, and stays correct on a ten-page letter where the built-in model does not. It is several times slower and sometimes mixes other languages into Arabic. A native speaker has not judged it.
+- **Q15** Which text recognition replaces Apple's outside a Mac? The hosted version and the PC need one ([D22](decisions.md)).
+- **Q16** What runs the model in the versions we sell? Unsloth's app is under the AGPL licence, which can require publishing the source code of software built on it. It is used for testing only ([D25](decisions.md)). Ask a lawyer before shipping anything with it, or use another model server.
+- **Q17** How should letters be linked and questions answered? Recommended, not decided: first a household record of checked facts that code can count and add up, then search by words and meaning inside PostgreSQL, then a chat that only uses those two and links its sources ([R18 and R19](requirements.md#finding-and-asking)). No training on letters. Collect 20–30 real questions with their answers as a test.
+- **Q7** Which interface framework?
+- **Q8** How do photos get from the phone to a machine at home securely, including when away?
+
+### Before Phase 4
+
+- **Q9** May Helo calculate a deadline for an individual letter without being a legal service?
+- **Q10** Who owns a household's account when a couple separates, a child turns 18, or someone dies?
+- **Q11** Could one partner use Helo to control the other, and how do we limit that?
+- **Q14** What happens to families' data if the project stops?
+
+## Risks
+
+| Risk | Why it matters | What we do |
+|---|---|---|
+| A critical deadline is missed or wrong | Costs people money or rights, and ends their trust | Rules in code, user confirmation, earlier date when unsure |
+| A letter is never added | Helo cannot warn about it, and silence looks like safety | State what each overview is based on |
+| A fake letter is explained as if real | Helo makes a fraud look credible | Point out suspicious signs |
+| A data leak | Identity papers and health data cannot be taken back | Encryption, separation, little storage, outside check |
+| Post moves to online portals | Paper covers less each year | PDF and email from the start; note which portals families name |
+| One developer is unavailable | Reminders and fixes stop | Calendar export, alerts, these documents |
+| Scope grows too early | Nothing gets finished | Phases, and the "not in the first version" list |
+| The tester is too close to the project | Their approval proves little | A second tester, then families we don't know |

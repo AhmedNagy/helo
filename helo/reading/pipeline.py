@@ -1,0 +1,94 @@
+"""Read one document from start to finish. Each step records what it did and how long it took."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from datetime import date, datetime
+from pathlib import Path
+
+from .check import check
+from .explain import NO_REQUEST, ORDER, deadline_sentences, facts_for_model, problems
+from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material
+from .mac import MacError
+from .models import Reader, ReaderError, check_allowed
+from .pages import UnreadableFile, language_of, load_pages
+
+PIPELINE_VERSION = "7"  # raise when checks or rules change, so old results are recognised
+
+STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
+
+
+def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arrived: date | None, served: date | None,
+                  invented: bool, redacted: bool, progress: Callable[[str], None] = lambda _: None) -> dict:
+    check_allowed(reader, invented=invented, redacted=redacted)
+    result: dict = {
+        "reader": {"id": reader.id, "name": reader.name, "version": reader.version, "local": reader.local},
+        "pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION, "read_at": datetime.now().isoformat(timespec="seconds"),
+        "arrival_date": arrived.isoformat() if arrived else None, "served_date": served.isoformat() if served else None,
+        "steps": [], "error": None,
+    }
+    begun = time.monotonic()
+
+    def done(note: str, ok: bool = True) -> None:
+        nonlocal begun
+        now = time.monotonic()
+        result["steps"].append({"name": STEPS[len(result["steps"])], "seconds": round(now - begun, 1), "note": note, "ok": ok})
+        begun = now
+
+    try:
+        progress(STEPS[0])
+        pages = load_pages(files, page_folder)
+        text = "\n".join(p.text for p in pages)
+        language = language_of(text)
+        source = "text in the file" if all(p.text_from == "file" for p in pages) else "text recognition"
+        done(f"{len(pages)} page{'s' if len(pages) != 1 else ''}, {source}, {LANGUAGES.get(language, 'unknown language')}")
+
+        if language in LANGUAGES and language not in reader.languages:
+            raise ReaderError(f"This model cannot read {LANGUAGES[language]}. Choose another model.")
+        if not text.strip():
+            raise ReaderError("No text could be read. A new photo may help.")
+
+        progress("Load the model")
+        reader.prepare()
+        begun = time.monotonic()  # loading happens once for many letters, so it is not part of the reading time
+        progress(STEPS[1])
+        raw = extract(reader, pages, lambda part: progress(f"{STEPS[1]}: {part.lower()}"))
+        done(f"{len(raw['amounts'])} amounts and {len(raw['deadlines'])} deadline passages reported by the model")
+
+        progress(STEPS[2])
+        checked = check(raw, pages, arrived, served)
+        result.update(checked)
+        doubtful = sum(not f["certain"] for f in checked["facts"])
+        extra = sum(f["found_by"] == "code" and f["kind"] == "deadline" for f in checked["facts"])
+        done(f"{len(checked['facts']) - doubtful} of {len(checked['facts'])} details confirmed in the letter"
+             + (f", {extra} deadline passage{'s' if extra != 1 else ''} the model missed" if extra else ""))
+        unsure = sum(not d["certain"] for d in checked["deadlines"])
+        done(f"{len(checked['deadlines'])} found" + (f", {unsure} uncertain" if unsure else ""))
+
+        result["explanations"] = {}
+        letter = material(reader, pages, lambda part: progress(f"{STEPS[4]}: {part[0].lower() + part[1:]}"))
+        result["explained"] = {"parts": letter.parts, "pages": letter.pages, "left_out": letter.left_out}
+        facts = facts_for_model(checked, letter.long)
+        for target in ORDER:
+            entry: dict = {"deadlines": deadline_sentences(checked["deadlines"], target)}
+            if target not in reader.languages:
+                entry["missing"] = f"This model cannot write {LANGUAGES[target]}."
+            else:
+                progress(f"{STEPS[4]} in {LANGUAGES[target]}")
+                try:
+                    entry.update(explain(reader, target, facts, letter))
+                    if not checked["deadlines"] and checked["type"] == "information":
+                        entry["request"] = NO_REQUEST[ORDER.index(target)]  # the model must not conclude this itself
+                    entry["problems"] = problems({k: entry[k] for k in ("summary", "request")}, text, target, checked["facts"])
+                except ReaderError as e:
+                    entry["missing"] = str(e)
+            result["explanations"][target] = entry
+        written = [t for t in ORDER if "missing" not in result["explanations"][t]]
+        how = f", from notes on {letter.parts} parts" if letter.parts > 1 else ""
+        done(f"{len(written)} of {len(ORDER)} languages{how}", ok=len(written) == len(ORDER))
+    except (ReaderError, MacError, UnreadableFile) as e:
+        result["error"] = str(e)
+        done(str(e), ok=False)
+    result["seconds"] = round(sum(s["seconds"] for s in result["steps"]), 1)
+    return result

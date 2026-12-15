@@ -1,0 +1,41 @@
+# Safety net only: real documents belong outside this repository.
+private/
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.tif
+*.tiff
+*.eml
+*.msg
+
+# Invented samples and interface images are allowed here.
+!samples/**
+!assets/**
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data and model files
+*.sqlite
+*.db
+*.gguf
+*.safetensors
+
+# Tools
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+node_modules/
+dist/
+build/
+
+# Results for the invented samples
+.helo-work/

@@ -1,0 +1,58 @@
+# Requirements for the first version
+
+What Phase 2 must deliver. Phase 1 needs none of this except the extraction described in [evaluation](evaluation.md).
+
+Refer to requirements by their number in commits and tests. Don't reuse numbers; mark dropped ones as dropped.
+
+## Adding documents
+
+- **R1** The user can photograph a document on a phone, upload a PDF or image, or forward an email with attachments.
+- **R2** Several photos can be combined into one document, in order.
+- **R3** The original file is kept unchanged.
+- **R4** If an image is too poor to read, Helo says so and asks for a new one.
+- **R5** Helo asks when the letter arrived, and for the envelope if it was formally served.
+
+Email forwarding needs a reachable mail address. It may start as "upload the email file" while Helo runs at home.
+
+## Understanding
+
+- **R6** Helo shows the sender, the type of document, what it asks for, amounts, dates, and who in the household it concerns.
+- **R7** It explains this in the user's chosen language, keeping important German terms beside the translation.
+- **R8** Every date, amount and request links to the place in the document it came from.
+- **R9** Uncertain details are marked as uncertain, not presented as fact.
+- **R10** Suspicious signs are pointed out, such as an unknown sender or bank details that differ from earlier letters. Helo does not declare a letter genuine or fake.
+- **R11** Court papers, evictions, residence decisions and similar letters show a "get help from a person" message.
+
+## Deadlines and reminders
+
+- **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
+- **R13** The user confirms every critical deadline. Until then it is shown as unconfirmed, but reminders are still sent.
+- **R14** If two dates are possible, the earlier one is used and the reason is shown.
+- **R15** Reminders are sent well before the deadline and again shortly before it, until the user marks it done.
+- **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure.
+- **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently.
+
+## Finding and asking
+
+- **R18** The user can search documents by text, sender, type and date.
+- **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found.
+- **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.
+
+## Control
+
+- **R21** The user can correct any detail. Corrections are stored with the original value.
+- **R22** The user can export everything: original files plus data in an open format.
+- **R23** The user can delete a document or the whole household, including derived data. Backups expire within a stated time.
+- **R24** Access requires a login. Data of one household is never visible to another.
+
+## Quality
+
+- **R25** The interface works in German, English and Arabic, including right-to-left layout.
+- **R26** It is usable on a phone browser.
+- **R27** Text has sufficient contrast and works with screen readers.
+- **R28** Processing happens in the background. The user can leave and come back.
+- **R29** Backup and restore has been tested, not only configured.
+
+## Not in the first version
+
+Native apps, letter drafting, sending anything on the user's behalf, inbox connections, bank or portal links, payments and billing, detailed family roles, anything for firms, device management, installers.

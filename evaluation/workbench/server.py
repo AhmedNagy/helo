@@ -1,0 +1,240 @@
+"""The workbench's web server. Reachable from this computer only.
+
+Phase 1 test tool, not the Phase 2 application: no login, one user, files instead of a database.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from helo.deadlines import RULES
+from helo.reading.extract import ACTIONS, AMOUNT_KINDS, PROMPT_VERSION, TYPES
+from helo.reading.models import ReaderError, available_readers, check_allowed
+from helo.reading.pages import load_pages
+from helo.reading.pipeline import PIPELINE_VERSION, STEPS
+
+from ..jobs import Jobs
+from ..score import TARGETS, compare, comparison, group_of, scores
+from ..store import (TARGET_COUNTS, TARGET_DEVELOPMENT, TARGET_EXTRA, TARGET_FINAL, TARGET_TOTAL, Document, Store, StoreError,
+                     private_location)
+
+STATIC = Path(__file__).parent / "static"
+
+
+def _disk_encrypted() -> bool | None:
+    if sys.platform != "darwin":
+        return None
+    try:
+        return "FileVault is On" in subprocess.run(["fdesetup", "status"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _in_cloud(folder: Path) -> bool:
+    return any(p in str(folder) for p in ("Mobile Documents", "CloudStorage", "Dropbox", "OneDrive", "Google Drive"))
+
+
+def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
+    app = FastAPI(title="Helo workbench", docs_url=None, redoc_url=None, openapi_url=None)
+    jobs = Jobs(store)
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        # Other websites open in the same browser must not reach these documents.
+        if request.headers.get("host") not in hosts:
+            return JSONResponse({"detail": "Unknown address."}, 403)
+        if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
+            return JSONResponse({"detail": "Not sent by the workbench."}, 403)
+        response = await call_next(request)
+        response.headers.update({
+            "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store"})
+        return response
+
+    @app.exception_handler(StoreError)
+    @app.exception_handler(ReaderError)
+    async def user_error(_, error):
+        return JSONResponse({"detail": str(error)}, 400)
+
+    def find(id: str) -> Document:
+        try:
+            return store.get(id)
+        except KeyError:
+            raise HTTPException(404, "This document does not exist.") from None
+
+    def reader_of(id: str | None):
+        readers, _ = available_readers()
+        reader = next((r for r in readers if r.id == id), None) if id else (readers[0] if readers else None)
+        if not reader:
+            raise StoreError("This model is not available right now. See “How it works”.")
+        return reader
+
+    def summary(d: Document, reader: str | None) -> dict:
+        label, result = d.label, d.reading(reader)
+        locked = d.meta["set"] == "final" and not store.final_opened() and not d.sample
+        state = ("reading" if jobs.busy(d.id) else "locked" if locked else "answers" if not label else "ready" if not result
+                 else "failed" if result["error"] else "read")
+        out = {"id": d.id, "sample": d.sample, "group": group_of(d), "state": state,
+               **{k: d.meta.get(k) for k in ("title", "language", "set", "invented", "redacted", "arrival_date", "served_date", "added")},
+               "has_answers": bool(label), "late_answers": bool(label and label.get("written_after_reading"))}
+        if result and not locked:
+            out["result"] = {
+                "type": result.get("type"), "error": result["error"], "needs_confirmation": result.get("needs_confirmation"),
+                "sender": next((f["value"] for f in result.get("facts", []) if f["kind"] == "sender"), None),
+                "warnings": sum(f["kind"] == "warning" for f in result.get("facts", [])),
+                "deadlines": [{k: x[k] for k in ("action", "date", "certain", "critical")} for x in result.get("deadlines", [])]}
+            if label and not result["error"]:
+                c = compare(label, result)
+                out["result"]["verdict"] = ("wrong" if c.wrong_certain or any(x["state"] == "missed" and x["critical"] for x in c.deadlines)
+                                            else "check" if not all(c.details.values()) or any(x["state"] == "missed" for x in c.deadlines) else "right")
+        return out
+
+    # --- Overview and settings ---------------------------------------------------------
+
+    @app.get("/api/state")
+    def state(reader: str | None = None):
+        readers, checked = available_readers()
+        chosen = next((r for r in readers if r.id == reader), readers[0] if readers else None)
+        documents = store.documents()
+        labels = {d.id: d.label for d in documents}
+        real = [d for d in documents if not d.sample]
+        return {
+            "demo": demo, "private_folder": str(store.private) if store.private and not demo else None, "private_default": str(private_location()),
+            "private_ready": store.private is not None,
+            "safety": {"outside_repository": True, "disk_encrypted": _disk_encrypted(), "in_cloud": _in_cloud(store.private) if store.private else None},
+            "readers": [{"id": r.id, "name": r.name, "version": r.version, "local": r.local, "languages": r.languages} for r in readers],
+            "checked": checked, "reader": chosen.id if chosen else None,
+            "documents": [summary(d, chosen.id if chosen else None) for d in documents],
+            "jobs": jobs.list(), "final_opened": store.final_opened(),
+            "collection": {
+                "total": len(real), "target": TARGET_TOTAL, "labelled": sum(bool(labels[d.id]) for d in real),
+                "development": sum(d.meta["set"] == "development" for d in real), "development_target": TARGET_DEVELOPMENT,
+                "final": sum(d.meta["set"] == "final" for d in real), "final_target": TARGET_FINAL,
+                "suggested_set": {l: store.suggest_set(l) for l in TARGET_COUNTS},
+                "languages": {l: {"count": sum(d.meta["language"] == l for d in real), "target": t} for l, t in TARGET_COUNTS.items()},
+                "extra": {k: {"count": sum(bool(labels[d.id] and labels[d.id].get(k)) for d in real), "target": t} for k, t in TARGET_EXTRA.items()},
+                "critical": sum(any(x["critical"] for x in labels[d.id]["deadlines"]) for d in real if labels[d.id]), "critical_target": 40},
+            "words": {"types": TYPES, "actions": ACTIONS, "amount_kinds": AMOUNT_KINDS, "steps": STEPS},
+            "targets": {k: {"name": n, "how": h, "target": t} for k, (n, h, t) in TARGETS.items()},
+            "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION},
+        }
+
+    @app.get("/api/rules")
+    def rules():
+        return [vars(r) for r in RULES.values()]
+
+    @app.get("/api/scores")
+    def get_scores(reader: str | None = None):
+        return scores(store.documents(), reader_of(reader).id)
+
+    @app.get("/api/comparison")
+    def get_comparison():
+        return comparison(store.documents())
+
+    @app.post("/api/private-folder")
+    def create_private():
+        store.create_private()
+        return {"ok": True}
+
+    @app.post("/api/final-test")
+    def open_final():
+        store.open_final()
+        return {"ok": True}
+
+    # --- Documents -------------------------------------------------------------------------
+
+    @app.post("/api/documents")
+    async def add(files: list[UploadFile] = File(...), language: str = Form(...), title: str = Form(""), arrival_date: str = Form(""),
+                  served_date: str = Form(""), invented: bool = Form(False), set: str = Form("")):
+        document = store.add([await f.read() for f in files], {
+            "language": language, "title": title, "arrival_date": arrival_date or None, "served_date": served_date or None,
+            "invented": invented, "set": set or None})
+        return {"id": document.id}
+
+    @app.get("/api/documents/{id}")
+    def get(id: str, reader: str | None = None):
+        d = find(id)
+        out = summary(d, reader)
+        label = d.label
+        try:
+            pages = load_pages(d.files, d.pages)
+            out["pages"] = [{"number": p.number, "width": p.width, "height": p.height} for p in pages]
+        except Exception as e:  # noqa: BLE001 - the page stays usable when a file is broken
+            out["pages"], out["page_error"] = [], str(e) if isinstance(e, RuntimeError) else type(e).__name__
+        out["label"] = label
+        if out["state"] != "locked" and (result := d.reading(reader)):
+            out["reading"] = result | {"old": result["pipeline"] != PIPELINE_VERSION or result["prompt"] != PROMPT_VERSION}
+            if label and not result["error"]:
+                out["comparison"] = vars(compare(label, result))
+        return out
+
+    @app.patch("/api/documents/{id}")
+    async def change(id: str, request: Request):
+        find(id)
+        store.update(id, await request.json())
+        return {"ok": True}
+
+    @app.delete("/api/documents/{id}")
+    def delete(id: str):
+        find(id)
+        if jobs.busy(id):
+            raise StoreError("This document is being read. Try again when it is finished.")
+        store.delete(id)
+        return {"ok": True}
+
+    @app.put("/api/documents/{id}/answers")
+    async def answers(id: str, request: Request):
+        find(id).save_label(await request.json())
+        return {"ok": True}
+
+    @app.post("/api/documents/{id}/judge")
+    async def judge(id: str, request: Request):
+        body = await request.json()
+        find(id).judge(str(body.get("reading")), str(body.get("language")), body.get("good"))
+        return {"ok": True}
+
+    @app.get("/api/documents/{id}/pages/{number}")
+    def page_image(id: str, number: int):
+        path = find(id).pages / f"page-{number}.jpg"
+        if not path.exists():
+            raise HTTPException(404, "This page does not exist.")
+        return FileResponse(path, media_type="image/jpeg")
+
+    # --- Reading -----------------------------------------------------------------------------
+
+    @app.post("/api/read")
+    async def start(request: Request):
+        body = await request.json()
+        reader = reader_of(body.get("reader"))
+        chosen = [find(i) for i in body.get("ids", [])]
+        for d in chosen:
+            store.check_readable(d)
+            check_allowed(reader, invented=d.meta["invented"], redacted=d.meta["redacted"])
+        for d in chosen:
+            jobs.add(d, reader)
+        return {"started": len(chosen)}
+
+    @app.post("/api/read/stop")
+    def stop():
+        jobs.cancel_waiting()
+        return {"ok": True}
+
+    @app.get("/")
+    def home():
+        return FileResponse(STATIC / "index.html")
+
+    app.mount("/", StaticFiles(directory=STATIC))
+    return app
+
+
+def serve(store: Store, port: int, demo: bool) -> None:
+    print(f"Helo workbench: http://localhost:{port}" + ("  (demo: the private folder is not used)" if demo else ""))
+    uvicorn.run(create_app(store, port, demo), host="127.0.0.1", port=port, log_level="warning", access_log=False)
