@@ -47,6 +47,11 @@ nav a { white-space: nowrap; padding: 7px 12px; border-radius: 6px; color: var(-
 nav a:hover { background: var(--sunken); color: var(--ink); }
 nav a[aria-current] { color: var(--ink); background: var(--bg); }
 .reader { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--muted); }
+.menu { position: relative; font-size: .875rem; color: var(--muted); }
+.menu summary { cursor: pointer; min-height: 38px; display: flex; align-items: center; gap: 5px; }
+.menu summary::after { content: "▾"; }
+.menu strong { color: var(--ink); font-weight: 500; }
+.menu .panel { position: absolute; right: 0; top: 100%; z-index: 6; width: 250px; color: var(--ink); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
 #progress { position: sticky; top: 57px; z-index: 4; }
 #progress:not(:empty) { display: flex; gap: 16px; align-items: center; padding: 8px 24px; background: var(--blue-soft); font-size: .9375rem; }
 #progress button { margin-left: auto; }
@@ -161,6 +166,13 @@ button.fact:hover:not(:disabled), .fact.on { background: var(--sunken); }
 .explain [dir=rtl] { text-align: right; }
 .explain .text { display: grid; gap: 10px; justify-items: stretch; }
 .explain .text p { max-width: none; }
+.explain .strong { font-weight: 600; }
+.explain .box, .explain > .text { gap: 14px; }
+.topic { display: grid; gap: 8px; }
+.topic ul, .left { display: grid; gap: 8px; padding-inline-start: 18px; list-style: disc; }
+.topic li::marker, .left li::marker { color: var(--muted); }
+.explain .plain.small { min-height: 24px; padding: 0 4px; }
+.explain details ul { margin-top: 10px; }
 .flow { display: grid; gap: 0; }
 .flow li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; }
 
@@ -173,6 +185,10 @@ dialog::backdrop { background: rgb(10 16 22 / .5); }
 .drop.over { border-color: var(--blue); background: var(--blue-soft); }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: var(--surface); border-radius: 8px; padding: 12px 18px; }
 #toast:empty { display: none; }
+
+main.sign-in { max-width: 420px; }
+#problem { color: var(--red); }
+#problem:empty { display: none; }
 
 .how { counter-reset: n; display: grid; gap: 0; }
 .how li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px; gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
@@ -193,6 +209,7 @@ code { font: .875em ui-monospace, SFMono-Regular, Menlo, monospace; background: 
   nav a { padding-inline: 9px; }
   nav a:first-child { margin-left: -9px; }
   .reader { margin-left: 0; }
+  .menu .panel { right: auto; left: 0; }
   nav { overflow-x: auto; max-width: 100%; }
   .fact { grid-template-columns: minmax(0, 1fr) auto; }
   .fact > span:first-child { grid-column: 1 / -1; }

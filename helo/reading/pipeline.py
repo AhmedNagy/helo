@@ -11,13 +11,24 @@ from .check import check
 from .explain import NO_REQUEST, ORDER, deadline_sentences, facts_for_model, problems
 from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material
 from .mac import MacError
+from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "8"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "10"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
 LOAD_MODEL = "Load the model"
+EXPLAIN_IN = ("en",)  # every further language costs the model another answer
+
+
+def explanation_languages(wanted) -> tuple[str, ...]:
+    """The chosen languages in a fixed order. English if nothing was chosen."""
+    if wanted is None:
+        return EXPLAIN_IN
+    if not isinstance(wanted, (list, tuple)) or not wanted or any(w not in ORDER for w in wanted):
+        raise ReaderError(f"Choose at least one language for the explanation: {', '.join(ORDER)}.")
+    return tuple(l for l in ORDER if l in wanted)
 
 
 def _count(n: int, word: str) -> str:
@@ -25,7 +36,8 @@ def _count(n: int, word: str) -> str:
 
 
 def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arrived: date | None, served: date | None,
-                  invented: bool, redacted: bool, progress: Callable[[str], None] = lambda _: None,
+                  invented: bool, redacted: bool, explain_in: tuple[str, ...] = EXPLAIN_IN,
+                  progress: Callable[[str], None] = lambda _: None,
                   finished: Callable[[int, dict], None] = lambda *_: None) -> dict:
     """`progress` hears what starts, `finished` gets the number and record of each step. Neither is told what the letter says."""
     check_allowed(reader, invented=invented, redacted=redacted)
@@ -66,11 +78,17 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
 
         progress(STEPS[2])
         checked = check(raw, pages, arrived, served)
+        look = second_look(reader, pages, page_folder, checked, lambda part: progress(f"{STEPS[2]}: {part}"))
+        if look:
+            checked = check(raw, pages, arrived, served, look)
+        result["second_look"] = {"pages": look.pages, "failed": look.failed} if look else None
         result.update(checked)
         doubtful = sum(not f["certain"] for f in checked["facts"])
         extra = sum(f["found_by"] == "code" and f["kind"] == "deadline" for f in checked["facts"])
         done(f"{len(checked['facts']) - doubtful} of {len(checked['facts'])} details confirmed in the letter"
-             + (f", {_count(extra, 'deadline passage')} the model missed" if extra else ""))
+             + (f", {_count(extra, 'deadline passage')} the model missed" if extra else "")
+             + (f", {sum(f['twice'] for f in checked['facts'])} read twice with the same result" if look and look.pages else "")
+             + (f", no second look at {_count(len(look.failed), 'page')}" if look and look.failed else ""))
         unsure = sum(not d["certain"] for d in checked["deadlines"])
         done(f"{len(checked['deadlines'])} found" + (f", {unsure} uncertain" if unsure else ""))
 
@@ -78,7 +96,7 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         letter = material(reader, pages, lambda part: progress(f"{STEPS[4]}: {part[0].lower() + part[1:]}"))
         result["explained"] = {"parts": letter.parts, "pages": letter.pages, "left_out": letter.left_out}
         facts = facts_for_model(checked, letter.long)
-        for target in ORDER:
+        for target in explain_in:
             entry: dict = {"deadlines": deadline_sentences(checked["deadlines"], target)}
             if target not in reader.languages:
                 entry["missing"] = f"This model cannot write {LANGUAGES[target]}."
@@ -92,9 +110,10 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
                 except ReaderError as e:
                     entry["missing"] = str(e)
             result["explanations"][target] = entry
-        written = [t for t in ORDER if "missing" not in result["explanations"][t]]
+        written = [LANGUAGES[t] for t in explain_in if "missing" not in result["explanations"][t]]
+        missing = [LANGUAGES[t] for t in explain_in if "missing" in result["explanations"][t]]
         how = f", from notes on {letter.parts} parts" if letter.parts > 1 else ""
-        done(f"{len(written)} of {len(ORDER)} languages{how}", ok=len(written) == len(ORDER))
+        done(", ".join(written + [f"{m} missing" for m in missing]) + how, ok=not missing)
     except (ReaderError, MacError, UnreadableFile) as e:
         result["error"] = str(e)
         done(str(e), ok=False)

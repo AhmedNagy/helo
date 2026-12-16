@@ -4,6 +4,7 @@ Reads one JSON request per line from stdin and writes one JSON answer per line.
 Never prints any part of a letter: errors are reported by type only.
 """
 
+import base64
 import json
 import os
 import sys
@@ -31,12 +32,16 @@ def main() -> None:
     for line in sys.stdin:
         request = json.loads(line)
         try:
-            text, stats = "", {}
+            text, stats, content, picture = "", {}, request["prompt"], {}
+            if request.get("picture"):
+                with open(request["picture"], "rb") as f:
+                    picture = {"images": [base64.b64encode(f.read()).decode()], "image_ordinal": 0}
+                content = [{"type": "image"}, {"type": "text", "text": content}]
             for chunk in backend.generate_chat_response(
-                messages=[{"role": "user", "content": request["prompt"]}], system_prompt=request["instructions"],
+                messages=[{"role": "user", "content": content}], system_prompt=request["instructions"],
                 temperature=0.0, top_p=1.0, top_k=0, max_new_tokens=request["max_tokens"], enable_thinking=False,
                 response_format={"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": request["schema"]}},
-                stats_holder=stats,
+                stats_holder=stats, **picture,
             ):
                 if isinstance(chunk, str):
                     text = chunk  # each chunk repeats the answer so far

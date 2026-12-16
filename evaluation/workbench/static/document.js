@@ -2,8 +2,8 @@ import { api, ask, check, day, daysLeft, field, guard, h, LANGUAGE, mark, plural
 import { cannotRead, startReading } from "./app.js";
 import { SETS, status } from "./documents.js";
 
-const memory = { id: null, tab: null, language: "en" };
-const FACTS = { type: "Kind of letter", sender: "From", recipient: "To", printed_date: "Date of letter", posted_date: "Posted", amount: "Amount", deadline: "Deadline text", request: "Request", other_date: "Other date", warning: "Warning" };
+const memory = { id: null, tab: null, language: "en", depth: "brief" };
+const FACTS = { type: "Kind of letter", sender: "From", recipient: "To", printed_date: "Date of letter", posted_date: "Posted", amount: "Amount", deadline: "Deadline text", request: "Request", other_date: "Other date", choice: "Ticked", warning: "Warning" };
 
 export async function documentView(app, id) {
   const s = app.state;
@@ -77,8 +77,8 @@ function understood(app, d, point) {
     const row = h("button", { class: "fact", type: "button", disabled: !f.page, onclick: () => choose(f, row) },
       h("span", { class: "muted" }, f.kind === "amount" ? words.amount_kinds[f.detail] ?? "Amount" : FACTS[f.kind]),
       h("span", {}, f.kind === "request" ? null : h("b", { dir: "auto" }, value ?? "Not found"),
-        ["deadline", "request", "other_date"].includes(f.kind) ? h("span", { class: "quote", dir: "auto" }, f.kind === "other_date" ? f.detail : f.source_text || f.value) : null),
-      f.certain ? mark("good", f.page ? `Page ${f.page}` : "Confirmed") : mark("check", "Please check"),
+        ["deadline", "request", "other_date", "choice"].includes(f.kind) ? h("span", { class: "quote", dir: "auto" }, ["other_date", "choice"].includes(f.kind) ? f.detail : f.source_text || f.value) : null),
+      f.certain ? mark("good", f.page ? `Page ${f.page}${f.twice ? ", read twice" : ""}` : "Confirmed") : mark("check", "Please check"),
       f.reasons.length ? h("span", { class: "why small muted" }, f.reasons.join(" ")) : null);
     return row;
   }));
@@ -91,7 +91,7 @@ function understood(app, d, point) {
     h("section", { class: "side", style: { gap: "12px" } }, h("h2", {}, "Deadlines"),
       r.deadlines.length ? r.deadlines.map((x) => due(app, d, r, x, choose)) : h("div", { class: "notice" }, h("p", {}, "Helo found no deadline in this letter. That does not mean that nothing is due.")),
       d.comparison?.deadlines.filter((x) => x.state === "missed").map((x) => h("div", { class: "notice bad" }, h("strong", {}, "Missed"), h("p", {}, `${words.actions[x.action]}: ${day(x.date)}, according to the correct answers.`)))),
-    explanation(app, d, r),
+    explanation(app, d, r, point),
     h("section", { class: "panel" }, h("h2", {}, "Details from the letter"), h("p", { class: "small muted" }, "Choose a detail to see where it stands in the letter."), list),
     d.comparison && h("section", { class: "panel" }, h("h2", {}, "Compared with the correct answers"), h("ul", { class: "list" },
       [...Object.entries(d.comparison.details).map(([k, ok]) => h("li", {}, { sender: "Sender", type: "Kind of letter", amounts: "Amounts" }[k], ok ? mark("good", "Correct") : mark("bad", "Different"))),
@@ -121,11 +121,45 @@ function covered(x, pages) {
   return x.pages.length > 1 ? h("p", { class: "small muted" }, `Based on all ${x.pages.length} pages${x.parts > 1 ? `, read in ${x.parts} parts. Less important points may be missing` : ""}.`) : null;
 }
 
-function explanation(app, d, r) {
-  const box = h("div", { class: "text" }), choice = h("div");
+// Every point can be shown in the letter. What Helo left out is listed, so that a gap cannot be overlooked.
+function detailed(app, d, r, l, point) {
+  const kept = r.detailed?.[l], x = kept?.error ? null : kept, job = app.state.jobs.find((j) => j.document === d.id && j.detail === l);
+  const write = h("button", { class: x ? "" : "main", disabled: !!job || d.state === "reading", onclick: guard(async () => {
+    await api(`/documents/${d.id}/detail`, { method: "POST", body: { reader: app.state.reader, language: l } });
+    toast("Helo is writing the detailed explanation. You can leave this page.");
+    await app.refresh();
+  }) }, job ? "Being written" : x ? "Write it again" : "Write the detailed explanation");
+  if (!x) return [h("p", {}, "Goes through the whole letter: what is happening, every answer in a form, all payments, periods and conditions."),
+    kept ? h("div", { class: "notice bad small" }, h("p", {}, kept.error)) : null,
+    h("p", { class: "small muted" }, "With Qwen, one page takes about a minute and a half, and ten pages about five minutes. It appears here by itself."),
+    app.state.reader === "apple" ? h("div", { class: "notice check small" }, h("p", {}, "The model built into this Mac is too small to do this well. Choose a larger one at the top, such as Qwen, and read the letter with it first.")) : null, h("div", {}, write)];
+  const show = (p) => h("button", { class: "plain small", disabled: !p.page, onclick: () => point(p) }, p.page ? `Page ${p.page}` : "No place");
+  const count = x.missed.length;
+  return [
+    x.overview && h("div", { class: "text", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, h("p", {}, x.overview)),
+    x.problems.length ? h("div", { class: "notice check small" }, h("ul", {}, x.problems.map((p) => h("li", {}, p)))) : null,
+    h("div", { class: "text strong", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, x.deadlines.map((t) => h("p", {}, t))),
+    x.left_out.length ? h("div", { class: "notice check small" }, h("p", {}, `Helo could not explain everything on page ${x.left_out.join(", ")}. Please read it yourself.`)) : null,
+    ...x.sections.map((s) => h("section", { class: "topic", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, s.title && h("h3", {}, s.title),
+      h("ul", {}, s.points.map((p) => h("li", {}, h("span", {}, p.text, " ", show(p)),
+        p.doubts.length ? h("div", { class: "flag small", lang: "en", dir: "ltr" }, mark("check", "Please check"), " ", p.doubts.join(" ")) : null))))),
+    count ? h("details", { open: count <= 6 }, h("summary", {}, `${plural(count, "line")} with an amount, date or tick that the explanation does not mention`),
+      h("ul", { class: "left small" }, x.missed.map((m) => h("li", {}, h("span", { dir: "auto" }, m.text), " ", show(m)))))
+      : h("p", { class: "small muted" }, "Every amount, date and tick that Helo found in the letter is mentioned above."),
+    h("div", { class: "row small" }, write, h("span", { class: "muted" }, "Written by the model and checked line by line. Compare important points with the letter.")),
+  ];
+}
+
+function explanation(app, d, r, point) {
+  const box = h("div", { class: "text" }), choice = h("div", { class: "row" });
+  const written = Object.entries(LANGUAGE).filter(([l]) => r.explanations[l]), others = Object.entries(LANGUAGE).filter(([l]) => !r.explanations[l]).map(([, name]) => name);
+  if (!r.explanations[memory.language]) memory.language = written[0][0];
   const draw = () => {
     const l = memory.language, e = r.explanations[l], judged = r.judged?.[l];
-    choice.replaceChildren(segments(Object.entries(LANGUAGE), l, (v) => { memory.language = v; draw(); }, "Language of the explanation"));
+    const deep = memory.depth === "detailed" && app.state.versions.detail;
+    choice.replaceChildren(...[written.length > 1 && segments(written, l, (v) => { memory.language = v; draw(); }, "Language of the explanation"),
+      app.state.versions.detail && segments([["brief", "Brief"], ["detailed", "Detailed"]], deep ? "detailed" : "brief", (v) => { memory.depth = v; draw(); }, "How much detail")].filter(Boolean));
+    if (deep) return box.replaceChildren(...detailed(app, d, r, l, point).filter(Boolean));
     const set = (good) => guard(async () => {
       await api(`/documents/${d.id}/judge`, { method: "POST", body: { reading: r.name, language: l, good } });
       (r.judged ??= {})[l] = good;
@@ -138,6 +172,7 @@ function explanation(app, d, r) {
       e.missing ? null : h("div", { class: "row small" }, h("span", {}, "Is this correct and complete?"),
         h("button", { "aria-pressed": String(judged === true), onclick: set(judged === true ? null : true) }, "Yes"), h("button", { "aria-pressed": String(judged === false), onclick: set(judged === false ? null : false) }, "No"),
         h("span", { class: "muted" }, "Counts for the score. Judge only languages you speak fluently.")),
+      others.length ? h("p", { class: "small muted" }, `For ${others.join(" or ")}, choose it at the top under “Explain in” and read the letter again.`) : null,
     ].filter(Boolean));
   };
   draw();

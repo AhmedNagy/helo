@@ -10,11 +10,13 @@ What we don't know, and what could go wrong. Disagreement is welcome here. When 
 - **Q2** Who is the second tester, and do they agree to their letters being used?
 - **Q3** Are the [targets](evaluation.md#targets) right?
 
+- **Q19** Are forms read reliably enough? Filled-in fields and ticks are read since version 9, but this was only tested with invented forms. Handwriting and round buttons on photos are open ([reading documents](document-reading.md#not-solved)).
+
 ### Before Phase 2
 
 - **Q5** Which letters caused them real trouble?
 - **Q6** Are local models good enough, or does the hosted version need a different one? First sign, from [invented letters only](evaluation.md#results): Qwen4 35B reads all three languages and explains better than the model built into macOS, and stays correct on a ten-page letter where the built-in model does not. It is several times slower and sometimes mixes other languages into Arabic. A native speaker has not judged it.
-- **Q18** How can Arabic digits be read reliably? macOS misreads them, Persian-style ones almost always ([results](evaluation.md#letters-written-by-others)). Ideas: let a model that can see images read the numbers a second time, or check that the parts of a bill add up.
+- **Q18** How can Arabic digits be read reliably? A second look at the picture by Qwen reads most of them, even Persian ones ([results](document-reading.md#what-the-second-look-changes)). Open: whether that holds for real photos, and what does it in versions that cannot run a large model.
 - **Q15** Which text recognition replaces Apple's outside a Mac? The hosted version and the PC need one ([D22](decisions.md)).
 - **Q16** What runs the model in the versions we sell? Unsloth's app is under the AGPL licence, which can require publishing the source code of software built on it. It is used for testing only ([D25](decisions.md)). Ask a lawyer before shipping anything with it, or use another model server.
 - **Q17** How should letters be linked and questions answered? Recommended, not decided: first a household record of checked facts that code can count and add up, then search by words and meaning inside PostgreSQL, then a chat that only uses those two and links its sources ([R18 and R19](requirements.md#finding-and-asking)). No training on letters. Collect 20–30 real questions with their answers as a test.

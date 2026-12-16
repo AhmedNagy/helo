@@ -2,11 +2,11 @@ import { api, day, h, LANGUAGE, mark, tag } from "./ui.js";
 import { privateSetup } from "./overview.js";
 
 const STEPS = [
-  ["Read the pages", "Turns a PDF or photo into text, and remembers where every line stands.", "Text recognition"],
+  ["Read the pages", "Turns a PDF or photo into text, with the entries and ticked boxes of forms, and remembers where every line stands.", "Text recognition"],
   ["Extract facts", "Copies sender, dates, amounts and deadlines out of the letter, word for word. It may not calculate or add anything.", "AI model"],
-  ["Check facts", "Looks for every copied passage in the letter and reads its value again. What does not match is marked uncertain. Then it searches the letter for deadlines the model missed.", "Plain code"],
+  ["Check facts", "Looks for every copied passage in the letter and reads its value again. What does not match is marked uncertain. On scans and photos, a model that can see reads dates, amounts and ticks a second time, straight from the picture. Then it searches the letter for deadlines the model missed.", "Plain code"],
   ["Calculate deadlines", "Applies the rules below to the checked dates. If two dates are possible, it shows the earlier one and asks you.", "Plain code"],
-  ["Explain", "Describes the letter in German, English and Arabic. Sentences about deadlines are written by code, so the model cannot get them wrong. A long letter is first turned into notes, part by part, and the result says which pages it covers.", "AI model, checked"],
+  ["Explain", "Describes the letter in English, and in German or Arabic if you choose them at the top. Sentences about deadlines are written by code, so the model cannot get them wrong. A long letter is first turned into notes, part by part, and the result says which pages it covers.", "AI model, checked"],
 ];
 const PHASES = [
   ["1. Proof", "January 2027", "Does Helo read real letters reliably enough? This workbench answers that."],
@@ -35,7 +35,8 @@ export async function how(app) {
           h("li", {}, "Not inside a cloud folder", safe.in_cloud ? mark("bad", "It is. Move it") : mark("good", "Yes")),
           h("li", {}, "Disk is encrypted", safe.disk_encrypted == null ? mark("check", "Unknown") : safe.disk_encrypted ? mark("good", "Yes") : mark("bad", "No. Turn it on")),
           h("li", {}, "Real letters go to local models only", mark("good", "Enforced")),
-          h("li", {}, "Workbench reachable from this computer only", mark("good", "Enforced"))) : privateSetup(app))),
+          s.network ? h("li", {}, h("div", {}, "Other devices in your network need the access code", h("div", { class: "small muted" }, `${s.network}. The connection is not encrypted, so use it only in a network you trust.`)), mark("good", "Enforced"))
+            : h("li", {}, "Workbench reachable from this computer only", mark("good", "Enforced"))) : privateSetup(app))),
     h("section", { class: "panel" }, h("h2", {}, "Deadline rules"),
       h("div", { class: "notice check" }, h("p", {}, "No lawyer has reviewed these rules yet. Use them for testing, and check every real deadline yourself.")),
       h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Letter", "Time to react", "Counts from", "If it ends on a weekend or holiday", "Source"].map((t) => h("th", {}, t)))),

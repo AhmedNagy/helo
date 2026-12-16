@@ -36,6 +36,7 @@ class UnslothError(RuntimeError):
 class Model:
     id: str  # such as unsloth/Qwen4-35B-A3B-MLX-4bit
     version: str
+    sees: bool = False  # can read pictures
 
 
 def _python() -> Path:
@@ -67,7 +68,7 @@ def models() -> list[Model]:
         name = folder.name.removeprefix("models--").replace("--", "/")
         if "quantization" not in config or "embed" in name.lower() or not all((snapshot / f).exists() for f in files):
             continue
-        found.append(Model(name, f"{name}@{revision[:8]}"))
+        found.append(Model(name, f"{name}@{revision[:8]}", "vision_config" in config))
     return found
 
 

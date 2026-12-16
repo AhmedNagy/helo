@@ -84,6 +84,7 @@ def facts_for_model(checked: dict, long: bool = False) -> str:
     if long:  # subtotals without their names only invite the model to recite them
         amounts = [f for f in amounts if f["detail"] in _AMOUNT_ORDER[:3]]
     rows += [f"- {AMOUNT_KINDS.get(f['detail'], 'Amount')}: {f['value']}" for f in amounts[:10]]
+    rows += [f"- Ticked in the form: {f['detail']} {f['value']}".replace("  ", " ") for f in certain if f["kind"] == "choice"][:15]
     rows += [f"- Possible action: {ACTIONS[d['action']]}" for d in checked["deadlines"]]
     return "\n".join(rows)
 

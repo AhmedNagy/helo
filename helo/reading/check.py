@@ -7,7 +7,7 @@ the value can be read again from those words. What fails is marked uncertain.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 
@@ -15,6 +15,7 @@ from rapidfuzz import fuzz
 
 from ..deadlines import Dates, Deadline, Stated, deadlines_for_letter
 from .extract import TYPES
+from .forms import EMPTY, SIGNS, UNCLEAR, choices
 from .pages import Page, language_of, photo_problem
 from .values import (Hint, currency_of, deadline_hints, find_amounts, find_dates, find_periods, is_time_span, money_role, start_of_period, western)
 
@@ -22,7 +23,7 @@ from .values import (Hint, currency_of, deadline_hints, find_amounts, find_dates
 @dataclass
 class Fact:
     id: int
-    kind: str  # type, sender, recipient, printed_date, posted_date, amount, deadline, request, warning
+    kind: str  # type, sender, recipient, printed_date, posted_date, amount, deadline, request, choice, warning
     value: str | None  # normalised: ISO date, plain number, or text
     detail: str = ""  # amount kind or action
     page: int | None = None
@@ -31,6 +32,7 @@ class Fact:
     certain: bool = True
     reasons: list[str] = field(default_factory=list)
     found_by: str = "model"
+    twice: bool = False  # a second, independent reading of the picture agrees
 
     def doubt(self, reason: str) -> None:
         self.certain = False
@@ -82,6 +84,69 @@ class Document:
         first = self.pages[0]
         top.__init__([Page(first.number, first.image, first.width, first.height, [l for l in first.lines if l["box"][1] < 0.35])])
         return top.find(name) is not None
+
+    def sign_before(self, at: int) -> str | None:
+        """The box a passage belongs to, if there is one in its line."""
+        line = next((l for l in self._lines if l[0] <= at < l[1]), None)
+        signs = SIGNS.findall(self.text[line[0]:at]) if line else []
+        return signs[-1] if signs else None
+
+    def line(self, i: int) -> str:
+        return self.text[self._lines[i][0]:self._lines[i][1]].strip()
+
+    def box(self, i: int) -> list[float]:
+        return self._lines[i][3]
+
+    def page_of(self, i: int) -> int:
+        return self._lines[i][2]
+
+    def lines_at(self, page: int | None, boxes: list[list[float]]) -> list[int]:
+        return [i for i, l in enumerate(self._lines) if l[2] == page and l[3] in boxes]
+
+    def span_of(self, i: int) -> tuple[int, int]:
+        return self._lines[i][0], self._lines[i][1]
+
+    def ticks(self) -> list[tuple[str, str, str, tuple[int, int], int]]:
+        """Every box with its sign, its words, the question above it, where the words stand, and its line."""
+        out, question = [], ""
+        for i, (start, end, *_) in enumerate(self._lines):
+            line = self.text[start:end]
+            first = SIGNS.search(line)
+            before = line[: first.start()].strip() if first else line.strip()
+            question = before or question
+            out += [(sign, words, question, (start + a, start + b), i) for sign, words, a, b in choices(line) if words]
+        return out
+
+    def questions(self) -> list[tuple[str, list[int], list[tuple[str, str, int]]]]:
+        """The questions of a form: their text, their lines, and their options as sign, words and line."""
+        out, question, last = [], None, ""
+        for i, (start, end, *_) in enumerate(self._lines):
+            line = self.text[start:end]
+            first = SIGNS.search(line)
+            if not first:
+                question = None if line.strip() else question
+                last = line.strip()
+                continue
+            before = line[: first.start()].strip()
+            if question is None or len(before) > 3:
+                question = before if len(before) > 3 else last
+                out.append((question, [], []))
+            out[-1][1].append(i)
+            out[-1][2].extend((sign, words, i) for sign, words, *_ in choices(line) if words)
+        return out
+
+    def without_tick(self) -> list[tuple[str, int, tuple[int, int]]]:
+        """Questions on a photo or scan where Helo sees boxes but no tick, with their first line and where the boxes stand."""
+        pictures = {p.number for p in self.pages if p.text_from == "image"}
+        out = []
+        for question, lines, options in self.questions():
+            text = " ".join(self.line(i) for i in lines) + " "
+            signs = SIGNS.findall(text)
+            # A sign that text recognition could not make sense of is often the tick itself.
+            if self.page_of(lines[0]) in pictures and set(signs) == {EMPTY} and (
+                    len(signs) > 1 or re.search(r"(?:^|\s)[^\w\s☐]\s|(?:^|\s)[XxØ×]\s", text)):
+                out.append((question, lines[0], (self.span_of(lines[0])[0], self.span_of(lines[-1])[1])))
+        return out
 
     def lines_of(self, start: int, end: int) -> str:
         """The complete lines a passage stands in, such as a table row with its name."""
@@ -146,11 +211,14 @@ _REFUND = re.compile(r"guthaben|erstatt|gutschrift|rückzahlung|\brefund|\bcredi
 _SUM = r"(?:[€£$]\s?)?((?<![\d.,])\d[\d.,' ]*[.,]\d{2})(?:\s?(?:€|£|\$|(?:euro?|chf|gbp|usd|egp|sar|aed)\b))?"
 _PART = re.compile(r"netto|zwischensumme|ohne (?:mwst|ust|mehrwert|umsatz)|zzgl|sub ?total|\bnet\b", re.I)  # a sum, but not the one to pay
 _SUM_TO_PAY = re.compile(r"(?:zu zahlen\w*|nachzahlung|offene[rn]? (?:gesamt|rechnungs)?betrag|zahlbetrag|amount due|balance due|total due)[^.!?;€£$\d]{0,40}?" + _SUM, re.I)
+_ASKS_MONEY = re.compile(r"\b(?:be)?zahlen\b|zahlbar|zahlung(?:en)? (?:bis|an|auf|innerhalb)|überweis|fällig|begleich|nachzahlung|rechnung|mahn|offene[rn]?\b|forder|schuld"
+                         r"|gebühr|beitr[aä]g|kosten|\bpay(?!ments? received)|\bdue\b|invoice|\bfees?\b|\bowe|charge", re.I)
 _ANY_SUM = re.compile(r"(?:\bsumme|\bgesamt\w*|rechnungsbetrag|endbetrag|bruttobetrag|\btotal)[^.!?;€£$\d]{0,25}?" + _SUM, re.I)
 _FROM = re.compile(r"\b(?:ab|seit|from|starting|effective|as of)\s+(?:dem\s+|zum\s+|the\s+)?$", re.I)
 _TIME_WORDS = re.compile(r"\bbis\b|spätestens|\bfrist|fristgerecht|innerhalb|binnen|innert|unverzüglich|umgehend|sofort|fällig|\btermin\b|\buhr\b|\bby\b|\bwithin\b|\buntil\b|\bbefore\b|\bdue\b|immediately|deadline|as soon as", re.I)
 
 # Wording that asks for something, even next to a time span.
+_MERGED = re.compile(r"\s+(?:[^\w\s(),.:;/&€%§\"'„“-]|[A-ZØ])\s+(?=\w)")  # a lone sign between words, where a box may stand
 _MUST = re.compile(r"frist|spätestens|einreich|anmeld|bewerb|antrag|deadline|submit|apply|regist|" + "|".join(
     v for k, v in _ACTION_WORDS.items() if k in ("sue", "object", "cancel", "agree", "pay")), re.I)
 
@@ -172,14 +240,45 @@ def _first_dates(doc: Document, language: str) -> list:
     return find_dates(doc.text[:top], language)
 
 
-def check(raw: dict, pages: list[Page], arrived: date | None, served: date | None) -> dict:
+def check(raw: dict, pages: list[Page], arrived: date | None, served: date | None, look=None) -> dict:
+    """`look` is what a model saw in the pictures of the pages, see look.py."""
     doc, facts = Document(pages), []
+    printed: date | None = None
     language = language_of(doc.text)
     questions: list[str] = []
     pictures = {p.number for p in pages if p.text_from == "image"}
 
+    def seen_there(fact: Fact) -> str:
+        """What the second look read on the lines of this detail."""
+        if not look or fact.kind not in ("amount", "deadline", "printed_date", "posted_date"):
+            return ""
+        return " ".join(look.lines[i] for i in doc.lines_at(fact.page, fact.boxes) if i in look.lines)
+
+    def compare_look(fact: Fact) -> date | None:
+        """Two independent readings. The same value twice is certain. Returns an earlier date that only the second look read."""
+        there = seen_there(fact)
+        if not there or not fact.value:
+            return None
+        if fact.kind == "amount":
+            same = Decimal(fact.value.split()[0]) in find_amounts(there)
+        elif " " in fact.value:
+            same = fact.value in {f"{p.number} {p.unit}" for p in find_periods(there)}
+        else:
+            dates = [d.date for d in find_dates(there, language, printed if fact.kind == "deadline" else None)]
+            same = date.fromisoformat(fact.value) in dates
+            if not same:
+                fact.doubt(f"A second look at the picture read “{there[:120]}” here.")
+                return min((d for d in dates if d < date.fromisoformat(fact.value) and (not printed or d > printed)), default=None)
+        if same:
+            fact.twice = True
+        else:
+            fact.doubt(f"A second look at the picture read “{there[:120]}” here.")
+        return None
+
     def doubt_digits(fact: Fact) -> None:
         """The check "does it stand in the letter?" cannot notice a digit that the text recognition got wrong."""
+        if seen_there(fact):
+            return  # compared by compare_look() as soon as the value is known
         if fact.kind in ("amount", "deadline", "printed_date", "posted_date") and fact.page in pictures and _EASTERN.search(fact.source_text):
             fact.doubt("Arabic digits in a picture are often misread. Compare this with the letter.")
 
@@ -192,6 +291,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         else:
             fact.doubt("Helo could not find this in the letter.")
         doubt_digits(fact)
+        if span and kind in ("amount", "deadline") and doc.sign_before(span[0]) == EMPTY:
+            fact.doubt("This stands next to a box that is not ticked, so it may not apply.")
         facts.append(fact)
         return fact
 
@@ -227,7 +328,6 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         elif kind == "sender":
             add(kind, None).reasons = ["Helo found no sender."]
 
-    printed = None
     candidates = _first_dates(doc, language)
     claimed = find_dates(raw["printed_date"], language)
     if arrived:
@@ -250,6 +350,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         fact = add("printed_date", None)
         fact.reasons = ["Helo found no date on the letter."]
         questions.append("Which date is printed on the letter?")
+    compare_look(fact)
     if printed and arrived and printed > arrived:
         fact.doubt("This is later than the day the letter arrived.")
 
@@ -258,7 +359,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         near = find_dates(doc.text[m.start(): m.end() + 30], language)
         if near:
             posted = near[0].date
-            add("posted_date", posted.isoformat(), span=(m.start(), m.start() + near[0].end), found_by="code")
+            compare_look(add("posted_date", posted.isoformat(), span=(m.start(), m.start() + near[0].end), found_by="code"))
 
     # --- Amounts ---------------------------------------------------------------------------
     tricks = [(_sentence_start(doc.text, m.start()), m.end() + 300) for m in _TO_COMPUTER.finditer(doc.text)]
@@ -324,6 +425,12 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             if value > max(known):
                 add("amount", f"{value} {currency_of(m[0])}", span=m.span(), found_by="code", detail="payment_due")
 
+    # A certificate can list wages or other sums. Without a word that asks for money, nothing is to be paid.
+    if letter_type in ("other", "information") and language != "ar" and not _ASKS_MONEY.search(doc.text):
+        for f in facts:
+            if f.kind == "amount" and f.detail == "payment_due":
+                f.detail = "other"
+
     # A table of items and a total: only the total is still to pay.
     to_pay = [f for f in facts if f.kind == "amount" and f.detail == "payment_due"]
     rows = {f.id: f.source_text + " " + (doc.lines_of(*at) if (at := doc.find(f.source_text)) else "") for f in to_pay}
@@ -334,6 +441,10 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             f.detail = "other"
     if letter_type in ("invoice", "payment_reminder") and not any(f.kind == "amount" for f in facts):
         kind_fact.doubt(f"The model took this for “{TYPES[letter_type]}”, but Helo found no amount in it.")
+
+    for f in facts:
+        if f.kind == "amount":
+            compare_look(f)
 
     # --- Deadlines ---------------------------------------------------------------------------
     # A date or period alone is not enough: the text must also say what it counts from.
@@ -396,11 +507,14 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 fact.doubt("The wording does not clearly say that something is due on this day.")
             fact.value = best.date.isoformat()
             item = dict(date=best.date)
+            if earlier := compare_look(fact):  # two readings differ, so the earlier date counts until the user decides
+                fact.value, item = earlier.isoformat(), dict(date=earlier)
         elif periods:
             p = periods[0]
             if p.doubt:
                 fact.doubt(p.doubt)
             fact.value = f"{p.number} {p.unit}"
+            compare_look(fact)
             # The start is often named in the next sentence.
             around = passage + " " + (doc.text[span[1]: span[1] + 180] if span else "")
             item = dict(number=p.number, unit=p.unit, starts_with=start_of_period(around))
@@ -431,13 +545,46 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     # A label for a due date without a date Helo can read. Silence would look as if nothing were due.
     if not any(s.action == "pay" and (s.date or s.number) for s in stated) and (m := _DUE_LABEL.search(doc.text)):
         fact = add("deadline", None, span=(m.start(), min(len(doc.text), m.end() + 30)), detail="pay", found_by="code")
-        fact.doubt("The letter seems to name a due date here, but Helo could not read it.")
-        stated.append(Stated("pay", fact=fact.id, doubts=tuple(fact.reasons)))
+        dates = [d.date for d in find_dates(seen_there(fact), language, printed) if not printed or d.date > printed]
+        if dates:
+            fact.value = min(dates).isoformat()
+            fact.doubt("Only the second look at the picture could read this date.")
+        else:
+            fact.doubt("The letter seems to name a due date here, but Helo could not read it.")
+        stated.append(Stated("pay", date=min(dates, default=None), fact=fact.id, doubts=tuple(fact.reasons)))
 
     # Every other date after the letter's own, so that nothing is hidden from the reader.
     for d in find_dates(doc.text, language):
         if printed and d.date > printed and not any(f.value == d.date.isoformat() for f in facts):
             add("other_date", d.date.isoformat(), span=(d.start, d.end), found_by="code", detail=_context(doc.text, d.start, d.end))
+
+    # --- Forms ---------------------------------------------------------------------------------------
+    def line_is_picture(i: int) -> bool:
+        return doc.page_of(i) in pictures
+
+    for sign, words, question, span, line in doc.ticks():
+        seen = look.ticks.get((line, words)) if look else None
+        if sign == EMPTY and not seen or sum(f.kind == "choice" for f in facts) >= 60:
+            continue
+        fact = add("choice", words, span=span, found_by="code", detail=question[-160:])
+        if sign == UNCLEAR:
+            fact.doubt("Helo cannot tell whether this box is ticked. " + {True: "A second look sees a tick. ", False: "A second look sees no tick. "}.get(seen, "") + "Compare it with the letter.")
+        elif sign == EMPTY:
+            fact.doubt("Helo sees an empty box here, but a second look sees a tick. Compare it with the letter.")
+        elif line_is_picture(line) and _MERGED.search(words):
+            # "Ja • Nein": the second box was read as a dot, so these are two options.
+            first = _MERGED.split(words)[0].strip()
+            if seen and look.words.get((line, words)) == first.lower():
+                fact.value, fact.twice = first, True
+            else:
+                fact.doubt("These words seem to belong to more than one box. Compare them with the letter.")
+        elif seen is False:
+            fact.doubt("Helo sees a tick here, but a second look does not. Compare it with the letter.")
+        else:
+            fact.twice = bool(seen)
+    for question, line, span in doc.without_tick()[:20]:
+        fact = add("choice", None, span=span, found_by="code", detail=question[-160:])
+        fact.doubt("Helo sees boxes here, but no tick. " + (f"A second look sees “{look.others[line]}” ticked. " if look and line in look.others else "") + "Compare it with the letter.")
 
     # --- Request, help, warnings ------------------------------------------------------------------
     for request in raw.get("requests") or [raw["request"]]:
@@ -456,6 +603,16 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
 
     if letter_type == "information" and stated:
         letter_type = kind_fact.value = "other"  # "information" means that the letter asks for nothing
+
+    # Text recognition and model can confuse the same digits, above all Persian ones. Where they differ once on a page,
+    # an agreement elsewhere on it proves little.
+    if look:
+        differ = {f.page for f in facts if any(r.startswith("A second look at the picture read") for r in f.reasons)}
+        for f in facts:
+            if f.twice and f.page in differ and f.kind != "choice" and _EASTERN.search(f.source_text):
+                f.twice = False
+                f.doubt("Elsewhere on this page, two readings of the digits differ. Compare this with the letter.")
+                stated[:] = [replace(s, doubts=tuple(f.reasons)) if s.fact == f.id else s for s in stated]
 
     labour = "arbeitsgericht" in lower
     deadlines = deadlines_for_letter(letter_type, Dates(printed, posted, arrived, served), stated, labour_court=labour,

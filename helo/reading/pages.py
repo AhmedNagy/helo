@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import mac
+from .forms import put_back
 
 # First bytes of the file types Helo accepts. The name of a file proves nothing.
 _SIGNATURES = [
@@ -48,11 +49,12 @@ class Page:
 
 def load_pages(files: list[Path], folder: Path) -> list[Page]:
     """Render and read all files in order. The result is kept in `folder` and reused."""
-    index = folder / "pages-2.json"  # raise when pages are read differently
+    index = folder / "pages-3.json"  # raise when pages are read differently
     if index.exists():
         return [Page(**p) for p in json.loads(index.read_text())]
     folder.mkdir(parents=True, exist_ok=True)
     pages: list[Page] = []
+    found: list[tuple[list, list]] = []  # ticked boxes and filled-in words of each page
     with tempfile.TemporaryDirectory() as tmp:
         for source in files:
             if source.suffix.lower() == ".heic":
@@ -65,11 +67,13 @@ def load_pages(files: list[Path], folder: Path) -> list[Page]:
                 raise UnreadableFile("Opening the file took too long.") from None
             if done.returncode:
                 raise UnreadableFile(f"The file could not be opened: {done.stderr.strip()[-200:] or 'unknown reason'}")
-            pages += [Page(**p) for p in json.loads(done.stdout)]
-    for page in pages:
+            for p in json.loads(done.stdout):
+                found.append((p.pop("signs"), p.pop("filled")))
+                pages.append(Page(**p))
+    for page, (signs, filled) in zip(pages, found):
         if page.text_from == "image":
             page.lines = mac.run("ocr", str(folder / page.image))["lines"]
-        page.lines = join_amounts(page.lines)
+        page.lines = join_amounts(put_back(page.lines, signs, filled, page.text_from == "image"))
     index.write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
     return pages
 

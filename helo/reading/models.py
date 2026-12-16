@@ -10,6 +10,7 @@ import ipaddress
 import json
 import os
 import re
+from pathlib import Path
 from dataclasses import dataclass
 from functools import lru_cache
 from urllib.parse import urlsplit
@@ -36,11 +37,17 @@ class Reader:
     max_chars: int  # how much text fits in one request
     languages: tuple[str, ...] = ("de", "en", "ar")  # what it can read and write
 
+    sees: bool = False  # can read pictures
+
     def prepare(self) -> None:
         """Load the model, if that takes a while. Asking also works without it."""
 
     def ask(self, instructions: str, prompt: str, schema: dict, max_tokens: int) -> dict:
         raise NotImplementedError
+
+    def look(self, instructions: str, prompt: str, picture: Path, schema: dict, max_tokens: int) -> dict:
+        """The same, with the picture of a page."""
+        raise ReaderError("This model cannot read pictures.")
 
 
 class AppleReader(Reader):
@@ -67,12 +74,15 @@ class UnslothReader(Reader):
         except unsloth.UnslothError as e:
             raise ReaderError(str(e)) from None
 
-    def ask(self, instructions, prompt, schema, max_tokens):
+    def ask(self, instructions, prompt, schema, max_tokens, **more):
         try:
             return _json(unsloth.ask(self.model, {"instructions": instructions + fields(schema), "prompt": prompt,
-                                                  "schema": strict(schema), "max_tokens": max_tokens * 3}))
+                                                  "schema": strict(schema), "max_tokens": max_tokens * 3} | more))
         except unsloth.UnslothError as e:
             raise ReaderError(str(e)) from None
+
+    def look(self, instructions, prompt, picture, schema, max_tokens):
+        return self.ask(instructions, prompt, schema, max_tokens, picture=str(picture))
 
 
 @dataclass(frozen=True)
@@ -191,7 +201,7 @@ def _unsloth() -> tuple[list[Reader], str]:
     if not unsloth.installed():
         return [], "Not installed"
     found = unsloth.models()
-    return [UnslothReader(f"unsloth/{m.id.split('/')[-1]}", f"{m.id.split('/')[-1]} (Unsloth)", m.version, True, 24_000, model=m.id)
+    return [UnslothReader(f"unsloth/{m.id.split('/')[-1]}", f"{m.id.split('/')[-1]} (Unsloth)", m.version, True, 24_000, sees=m.sees, model=m.id)
             for m in found], ", ".join(m.id.split("/")[-1] for m in found) or "No usable model downloaded"
 
 

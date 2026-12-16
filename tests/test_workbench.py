@@ -10,7 +10,8 @@ from PIL import Image
 from evaluation.score import compare, measure
 from evaluation.store import REPOSITORY, Store, StoreError
 from evaluation.workbench import server
-from helo.reading.models import Reader, ServerReader
+from evaluation.workbench.access import Access, is_home_address
+from helo.reading.models import Reader, ReaderError, ServerReader
 from helo.reading.pages import Page
 
 TEXT = ["Stadtwerke Musterstadt", "Musterstadt, 09.12.2026", "Rechnung", "Bitte zahlen Sie 80,00 € bis zum 21.12.2026."]
@@ -75,7 +76,7 @@ def test_whole_life_of_a_document(web, store):
     wait(web)
     d = web.get(f"/api/documents/{id}?reader=pretend").json()
     assert d["reading"]["deadlines"][0]["date"] == "2026-12-21" and d["comparison"]["deadlines"][0]["state"] == "correct"
-    assert d["result"]["verdict"] == "right"
+    assert d["result"]["verdict"] == "right" and list(d["reading"]["explanations"]) == ["en"]  # English only, unless chosen
 
     web.post(f"/api/documents/{id}/judge", json={"reading": d["reading"]["name"], "language": "en", "good": True})
     score = web.get("/api/scores?reader=pretend").json()["development"]
@@ -191,3 +192,85 @@ def test_a_failed_reading_counts_against_the_score():
 def test_nothing_measured_is_not_a_pass():
     m = measure([])
     assert all(m[k]["met"] is None for k in ("critical", "wrong_certain", "details", "confirm", "explanations"))
+
+
+# --- Other devices in the home network -------------------------------------------------------------
+
+@pytest.fixture
+def phone(store, monkeypatch):
+    monkeypatch.setattr(server, "available_readers", lambda: ([LOCAL], []))
+    access = Access("192.168.1.5", 8321)
+    app = server.create_app(store, 8321, access=access)
+    return access, lambda **k: TestClient(app, **{"base_url": access.url, "headers": {"X-Helo": "1"}, "client": ("192.168.1.9", 5000)} | k)
+
+
+def test_other_devices_see_nothing_without_the_code(phone):
+    access, device = phone
+    web = device()
+    assert web.get("/", follow_redirects=False).headers["location"] == "/sign-in" and web.get("/sign-in").status_code == 200
+    for path in ("/api/state", "/api/documents/de-001/pages/1", "/app.js", "//api/state", "/sign-in/../api/state"):
+        assert web.get(path).status_code in (401, 404), path
+    assert upload(web).status_code == 401 and web.delete("/api/documents/de-001").status_code == 401
+    # Pretending to visit the computer itself, or to be forwarded by it, does not help
+    assert web.get("/api/state", headers={"Host": "localhost:8321", "X-Forwarded-For": "127.0.0.1"}).status_code == 401
+    assert web.get("/api/state", headers={"Cookie": f"{access.cookie}=guess"}).status_code == 401
+    assert device(client=("127.0.0.1", 5000), base_url="http://localhost:8321").get("/api/state").status_code == 200
+
+
+def test_the_code_opens_the_workbench_for_one_device(phone):
+    access, device = phone
+    web = device()
+    assert web.post("/api/sign-in", json={"code": "wrong"}).status_code == 403
+    answer = web.post("/api/sign-in", json={"code": f" {access.code.upper()} "})
+    assert answer.status_code == 200 and "HttpOnly" in answer.headers["set-cookie"] and "strict" in answer.headers["set-cookie"].lower()
+    assert web.get("/api/state").json()["network"] == access.url
+    assert device().get("/api/state").status_code == 401
+
+
+def test_codes_cannot_be_tried_endlessly(phone):
+    access, device = phone
+    web = device()
+    assert [web.post("/api/sign-in", json={"code": "ü"}).status_code for _ in range(6)] == [403] * 5 + [429]
+    assert web.post("/api/sign-in", json={"code": access.code}).status_code == 429
+    assert Access("192.168.1.5", 1).code != access.code
+
+
+def test_only_home_addresses_are_offered():
+    assert all(map(is_home_address, ["192.168.1.20", "10.0.0.2", "172.16.4.4"]))
+    assert not any(map(is_home_address, ["8.8.8.8", "127.0.0.1", "169.254.1.1", "0.0.0.0", "", "192.0.2.1"]))
+
+
+def test_the_languages_of_the_explanation_can_be_chosen(web):
+    id = upload(web).json()["id"]
+    web.put(f"/api/documents/{id}/answers", json=ANSWERS)
+    for bad in ([], ["fr"], "en", [["en"]]):
+        assert web.post("/api/read", json={"ids": [id], "reader": "pretend", "explain_in": bad}).status_code == 400
+    assert web.post("/api/read", json={"ids": [id], "reader": "pretend", "explain_in": ["ar", "de"]}).status_code == 200
+    wait(web)
+    assert list(web.get(f"/api/documents/{id}?reader=pretend").json()["reading"]["explanations"]) == ["de", "ar"]
+
+
+def test_the_detailed_explanation_is_written_on_request(web, store, monkeypatch):
+    from evaluation import jobs
+
+    id = upload(web).json()["id"]
+    web.put(f"/api/documents/{id}/answers", json=ANSWERS)
+    ask = lambda **k: web.post(f"/api/documents/{id}/detail", json={"reader": "pretend", "language": "en"} | k)
+    assert ask().status_code == 400  # not read yet
+    web.post("/api/read", json={"ids": [id], "reader": "pretend"})
+    wait(web)
+    assert ask(language="fr").status_code == 400 and ask(reader="outside").status_code == 400
+    written = {"sections": [], "missed": [], "seconds": 1.0}
+    monkeypatch.setattr(jobs, "load_pages", lambda files, folder: [])
+    monkeypatch.setattr(jobs, "explain_in_detail", lambda *a: written)
+    assert ask().status_code == 200
+    wait(web)
+    reading = lambda: web.get(f"/api/documents/{id}?reader=pretend").json()["reading"]
+    assert reading()["detailed"] == {"en": written} and reading()["explanations"]["en"]["summary"]
+
+    def fails(*a):
+        raise ReaderError("Too hard.")
+    monkeypatch.setattr(jobs, "explain_in_detail", fails)
+    ask(), ask(language="de")
+    wait(web)
+    assert reading()["detailed"] == {"en": written, "de": {"error": "Too hard."}}  # an error never replaces an explanation

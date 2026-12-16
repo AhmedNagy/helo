@@ -22,6 +22,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R9** Uncertain details are marked as uncertain, not presented as fact.
 - **R10** Suspicious signs are pointed out, such as an unknown sender or bank details that differ from earlier letters. Helo does not declare a letter genuine or fake.
 - **R11** Court papers, evictions, residence decisions and similar letters show a "get help from a person" message.
+- **R30** The user can choose between a brief and a deep explanation. The deep one goes through the whole document: what is happening, each question of a form with its answer, all payments, periods and people. What could not be read is listed, so that nothing is left out silently. Owner's request of 16 December 2026, for long forms. In the workbench since the same day.
 
 ## Deadlines and reminders
 

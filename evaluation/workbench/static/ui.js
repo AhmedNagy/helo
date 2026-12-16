@@ -16,6 +16,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
   const response = await fetch("/api" + path, {
     method, headers: { "X-Helo": "1", ...(body ? { "Content-Type": "application/json" } : {}) }, body: form ?? (body ? JSON.stringify(body) : undefined),
   }).catch(() => { throw new Error("The workbench is not running any more. Start it again in the terminal."); });
+  if (response.status === 401) location.replace("/sign-in");
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Please try again.");
   return data;

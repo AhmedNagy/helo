@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Helo: access code</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="sign-in.js"></script>
+</head>
+<body>
+<main id="main" class="sign-in">
+<form class="panel" id="form">
+<h1>Open Helo</h1>
+<p>Type the access code. It is in the terminal on the computer that runs Helo.</p>
+<label class="field"><span>Access code</span>
+<input id="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required autofocus></label>
+<p id="problem" role="alert"></p>
+<button class="main">Open</button>
+</form>
+</main>
+<noscript>The workbench needs JavaScript.</noscript>
+</body>
+</html>

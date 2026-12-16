@@ -5,6 +5,7 @@
   helo-eval score                show the scores, totals only
   helo-eval readers              list the models that can be used now
 
+Add --network to the workbench to open it from a phone or another computer at home.
 Add --demo to leave the private folder untouched. AI tools must always use it.
 """
 
@@ -16,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from helo.reading.models import ReaderError, available_readers
+from helo.reading.pipeline import explanation_languages
 
 from .console import Console
 from .jobs import read
@@ -50,7 +52,9 @@ def main() -> None:
     parser.add_argument("--demo", action="store_true", help="use an empty temporary folder instead of the private one")
     parser.add_argument("--reader", help="model to use, see: helo-eval readers")
     parser.add_argument("--set", choices=GROUPS, help="with read: only this group")
+    parser.add_argument("--explain", metavar="LANGUAGES", help="with read: languages of the explanation, such as en,de,ar. Normally only en")
     parser.add_argument("--port", type=int, default=8321)
+    parser.add_argument("--network", action="store_true", help="with workbench: let other devices in the home network in, with a code")
     args = parser.parse_args()
 
     if args.command == "readers":
@@ -67,16 +71,17 @@ def main() -> None:
             if args.command == "workbench":
                 from .workbench.server import serve
 
-                serve(store, args.port, demo=args.demo)
+                serve(store, args.port, demo=args.demo, network=args.network)
             elif args.command == "read":
                 from .score import group_of
 
+                explain_in = explanation_languages(args.explain.split(",") if args.explain else None)
                 reader = pick_reader(args.reader)
                 chosen = [store.get(i) for i in args.ids] if args.ids else [
                     d for d in store.documents() if group_of(d) == args.set or (args.set is None and group_of(d) != "final")]
                 console = Console()
                 for i, d in enumerate(chosen, 1):
-                    read(store, d, reader, console=console, place=f"{i} of {len(chosen)}")
+                    read(store, d, reader, console=console, place=f"{i} of {len(chosen)}", explain_in=explain_in)
             else:
                 for group, data in scores(store.documents(), pick_reader(args.reader).id).items():
                     print(f"\n{group}: {data['scored']} scored, {data['labelled']} with answers, {data['total']} in total")

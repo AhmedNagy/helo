@@ -132,6 +132,15 @@ class Document:
         name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         _write(self.work / "readings" / self.id / f"{name}.json", json.dumps(result, ensure_ascii=False, indent=1))
 
+    def add_detail(self, name: str, language: str, detail: dict) -> None:
+        """The detailed explanation belongs to one reading and is written later, when somebody asks for it."""
+        path = self.work / "readings" / self.id / f"{name}.json"
+        if path not in self.readings():
+            raise StoreError("This result no longer exists.")
+        result = json.loads(path.read_text(encoding="utf-8"))
+        result.setdefault("detailed", {})[language] = detail
+        _write(path, json.dumps(result, ensure_ascii=False, indent=1))
+
     def judge(self, name: str, language: str, good: bool | None) -> None:
         path = self.work / "readings" / self.id / f"{name}.json"
         if path not in self.readings() or language not in LANGUAGES:

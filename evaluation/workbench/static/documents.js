@@ -123,7 +123,7 @@ function addDialog(app) {
         field("Date on the yellow envelope", served, "Only if it was formally delivered (Zustellung).")),
       invented,
       field("What is it for?", group, "Helo suggests the first choice until 40 letters are collected, then the second. You can change it until the letter is read."),
-      h("p", { class: "small muted" }, "The file stays on this computer."),
+      h("p", { class: "small muted" }, "The file is kept only on the computer that runs Helo."),
       h("div", { class: "row" }, save, h("button", { type: "button", onclick: close }, "Cancel"))));
   document.body.append(box);
   box.showModal();

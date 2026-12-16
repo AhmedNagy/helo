@@ -37,10 +37,15 @@ func ocr(_ path: String) throws {
     let lines: [[String: Any]] = results.compactMap { o in
         guard let c = o.topCandidates(1).first else { return nil }
         let b = o.boundingBox // origin is bottom left
+        var words: [[String: Any]] = []
+        for part in c.string.split(separator: " ") {
+            guard let w = try? c.boundingBox(for: part.startIndex..<part.endIndex)?.boundingBox else { continue }
+            words.append(["text": String(part), "box": [Double(w.minX), Double(1 - w.maxY), Double(w.width), Double(w.height)]])
+        }
         let run = Double(o.topRight.x - o.topLeft.x)
         // How far the line falls per page width, so that a tilted photo can be straightened.
         return ["text": c.string, "confidence": Double(c.confidence), "slope": run > 0.05 ? Double(o.topLeft.y - o.topRight.y) / run : 0,
-                "box": [Double(b.minX), Double(1 - b.maxY), Double(b.width), Double(b.height)]]
+                "box": [Double(b.minX), Double(1 - b.maxY), Double(b.width), Double(b.height)], "words": words]
     }
     emit(["lines": lines, "confidence": Double(confidence(results))])
 }

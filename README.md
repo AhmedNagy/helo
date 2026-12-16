@@ -14,7 +14,9 @@ You need a Mac with macOS 26 or later, Apple Intelligence turned on, Apple's com
 uv run helo-eval workbench
 ```
 
-Then open [localhost:8321](http://localhost:8321). It starts with 15 invented letters. Everything runs on your Mac: no letter leaves it. The terminal shows what Helo is doing, step by step, but never what a letter says. Stop it with Ctrl+C.
+Then open [localhost:8321](http://localhost:8321). It starts with 17 invented letters. Everything runs on your Mac: no letter is sent to an outside service. The terminal shows what Helo is doing, step by step, but never what a letter says. Stop it with Ctrl+C.
+
+To use it from a phone or another computer at home, add `--network`. The terminal then shows the address and an access code. Do this only in a network you trust, because the connection is not encrypted.
 
 Helo uses the language model built into macOS, and any MLX model you downloaded with the [Unsloth](https://unsloth.ai) app. Choose between them in the workbench. An Unsloth model is slower and needs about 20 GB of memory, but also reads Arabic.
 
@@ -27,6 +29,7 @@ Helo uses the language model built into macOS, and any MLX model you downloaded 
 | Know what the first version must do | [Requirements](docs/requirements.md) |
 | Start building | [AGENTS.md](AGENTS.md), then [Architecture](docs/architecture.md) |
 | Run or review the Phase 1 test | The workbench above, and [Evaluation](docs/evaluation.md) |
+| See how forms and unknown layouts are read | [Reading documents](docs/document-reading.md) |
 | Work on deadlines or letter types | [German letters](docs/german-letters.md) |
 | Check data protection and legal limits | [Privacy and legal](docs/privacy-and-legal.md) |
 | Find out why something is the way it is | [Decisions](docs/decisions.md) |

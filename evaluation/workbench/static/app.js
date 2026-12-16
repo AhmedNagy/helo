@@ -1,4 +1,4 @@
-import { api, guard, h, LANGUAGE, plural, select, toast } from "./ui.js";
+import { api, check, guard, h, LANGUAGE, plural, select, toast } from "./ui.js";
 import { overview } from "./overview.js";
 import { documents } from "./documents.js";
 import { documentView } from "./document.js";
@@ -10,6 +10,29 @@ const pages = [["", "Overview"], ["documents", "Documents"], ["results", "Result
 export const app = { state: null, refresh, reader: () => app.state?.reader };
 
 const remembered = () => { try { return localStorage.getItem("reader"); } catch { return null; } };
+
+/** Languages to explain letters in. English only, unless chosen otherwise on this device. */
+export function explainIn() {
+  try {
+    const kept = JSON.parse(localStorage.getItem("explain_in"));
+    const known = Object.keys(LANGUAGE).filter((l) => kept.includes(l));
+    if (known.length) return known;
+  } catch { /* nothing chosen yet */ }
+  return ["en"];
+}
+
+function explainChoice() {
+  const names = h("strong", {}), show = () => (names.textContent = explainIn().map((l) => LANGUAGE[l]).join(", "));
+  show();
+  return h("details", { class: "menu" }, h("summary", {}, "Explain in ", names),
+    h("div", { class: "panel" }, Object.entries(LANGUAGE).map(([l, name]) => check(name, explainIn().includes(l), { onchange: (e) => {
+      const chosen = explainIn().filter((x) => x !== l).concat(e.target.checked ? l : []);
+      if (!chosen.length) { e.target.checked = true; return toast("Keep at least one language."); }
+      try { localStorage.setItem("explain_in", JSON.stringify(chosen)); } catch { e.target.checked = !e.target.checked; return toast("This browser does not keep settings."); }
+      show();
+    } })), h("p", { class: "small muted" }, "Used the next time a letter is read. Each language takes extra time.")));
+}
+addEventListener("click", (e) => { for (const menu of document.querySelectorAll("details.menu[open]")) if (!menu.contains(e.target)) menu.open = false; });
 
 async function load() {
   const wanted = remembered();
@@ -25,7 +48,8 @@ function header(current) {
       s.readers.length
         ? select(s.readers.map((r) => [r.id, r.name + (r.local ? "" : ", outside service")]), s.reader,
             { onchange: guard(async (e) => { try { localStorage.setItem("reader", e.target.value); } catch { /* not remembered */ } await refresh(); }) })
-        : h("strong", {}, "none available")));
+        : h("strong", {}, "none available")),
+    explainChoice());
 }
 
 function progress() {
@@ -33,9 +57,9 @@ function progress() {
   if (!jobs.length) return box.replaceChildren();
   const now = jobs.find((j) => j.state === "reading"), waiting = jobs.filter((j) => j.state === "waiting").length;
   const title = now && app.state.documents.find((d) => d.id === now.document)?.title;
-  box.replaceChildren(
-    h("span", {}, now ? h("strong", {}, `Reading ${title || now.document}. `) : null, now?.step ?? "", waiting ? ` · ${plural(waiting, "more document")} waiting` : ""),
-    waiting ? h("button", { onclick: guard(async () => { await api("/read/stop", { method: "POST" }); await refresh(); }) }, "Stop after this one") : null);
+  box.replaceChildren(...[
+    h("span", {}, now ? h("strong", {}, `${now.detail ? "Explaining" : "Reading"} ${title || now.document}. `) : null, now?.step ?? "", waiting ? ` · ${plural(waiting, "more document")} waiting` : ""),
+    waiting ? h("button", { onclick: guard(async () => { await api("/read/stop", { method: "POST" }); await refresh(); }) }, "Stop after this one") : null].filter(Boolean));
 }
 
 async function show(keepPlace = false) {
@@ -69,7 +93,7 @@ async function tick() {
 }
 
 export async function startReading(ids) {
-  const { started } = await api("/read", { method: "POST", body: { ids, reader: app.state.reader } });
+  const { started } = await api("/read", { method: "POST", body: { ids, reader: app.state.reader, explain_in: explainIn() } });
   toast(started === 1 ? "Reading started. You can leave this page." : `Reading ${started} documents, one after another. You can leave this page.`);
   await refresh();
 }

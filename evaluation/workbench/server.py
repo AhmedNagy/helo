@@ -1,30 +1,33 @@
-"""The workbench's web server. Reachable from this computer only.
+"""The workbench's web server. Reachable from this computer only, unless started with `--network`.
 
-Phase 1 test tool, not the Phase 2 application: no login, one user, files instead of a database.
+Phase 1 test tool, not the Phase 2 application: one access code instead of accounts, one user, files instead of a database.
 """
 
 from __future__ import annotations
 
+import socket
 import subprocess
 import sys
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from helo.deadlines import RULES
+from helo.reading.deep import VERSION as DETAIL_VERSION
 from helo.reading.extract import ACTIONS, AMOUNT_KINDS, PROMPT_VERSION, TYPES
 from helo.reading.models import ReaderError, available_readers, check_allowed
 from helo.reading.pages import load_pages
-from helo.reading.pipeline import PIPELINE_VERSION, STEPS
+from helo.reading.pipeline import PIPELINE_VERSION, STEPS, explanation_languages
 
 from ..console import Console, Silent
 from ..jobs import Jobs
 from ..score import TARGETS, compare, comparison, group_of, scores
 from ..store import (TARGET_COUNTS, TARGET_DEVELOPMENT, TARGET_EXTRA, TARGET_FINAL, TARGET_TOTAL, Document, Store, StoreError,
                      private_location)
+from .access import OPEN, WAIT, Access, network_address
 
 STATIC = Path(__file__).parent / "static"
 
@@ -42,11 +45,12 @@ def _in_cloud(folder: Path) -> bool:
     return any(p in str(folder) for p in ("Mobile Documents", "CloudStorage", "Dropbox", "OneDrive", "Google Drive"))
 
 
-def create_app(store: Store, port: int, demo: bool = False, console: Console | None = None) -> FastAPI:
+def create_app(store: Store, port: int, demo: bool = False, console: Console | None = None,
+               access: Access | None = None) -> FastAPI:
     app = FastAPI(title="Helo workbench", docs_url=None, redoc_url=None, openapi_url=None)
     say = (console or Silent()).say
     jobs = app.state.jobs = Jobs(store, console)
-    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"} | ({f"{access.address}:{port}"} if access else set())
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
@@ -57,6 +61,11 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
         if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
             say("Refused a change that did not come from the workbench")
             return JSONResponse({"detail": "Not sent by the workbench."}, 403)
+        # Judged by where the connection comes from. The address a device claims to visit proves nothing.
+        if access and request.client.host != "127.0.0.1" and request.url.path not in OPEN and not access.signed_in(request.cookies):
+            if request.url.path == "/":
+                return RedirectResponse("/sign-in", 303, {"Cache-Control": "no-store"})
+            return JSONResponse({"detail": "Type the access code first."}, 401)
         response = await call_next(request)
         response.headers.update({
             "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -114,6 +123,7 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
         return {
             "demo": demo, "private_folder": str(store.private) if store.private and not demo else None, "private_default": str(private_location()),
             "private_ready": store.private is not None,
+            "network": access.url if access else None,
             "safety": {"outside_repository": True, "disk_encrypted": _disk_encrypted(), "in_cloud": _in_cloud(store.private) if store.private else None},
             "readers": [{"id": r.id, "name": r.name, "version": r.version, "local": r.local, "languages": r.languages} for r in readers],
             "checked": checked, "reader": chosen.id if chosen else None,
@@ -129,7 +139,7 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
                 "critical": sum(any(x["critical"] for x in labels[d.id]["deadlines"]) for d in real if labels[d.id]), "critical_target": 40},
             "words": {"types": TYPES, "actions": ACTIONS, "amount_kinds": AMOUNT_KINDS, "steps": STEPS},
             "targets": {k: {"name": n, "how": h, "target": t} for k, (n, h, t) in TARGETS.items()},
-            "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION},
+            "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION, "detail": DETAIL_VERSION},
         }
 
     @app.get("/api/rules")
@@ -225,19 +235,51 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     @app.post("/api/read")
     async def start(request: Request):
         body = await request.json()
-        reader = reader_of(body.get("reader"))
+        reader, explain_in = reader_of(body.get("reader")), explanation_languages(body.get("explain_in"))
         chosen = [find(i) for i in body.get("ids", [])]
         for d in chosen:
             store.check_readable(d)
             check_allowed(reader, invented=d.meta["invented"], redacted=d.meta["redacted"])
         for d in chosen:
-            jobs.add(d, reader)
+            jobs.add(d, reader, explain_in)
         return {"started": len(chosen)}
+
+    @app.post("/api/documents/{id}/detail")
+    async def detail(id: str, request: Request):
+        body, d = await request.json(), find(id)
+        reader, (language,) = reader_of(body.get("reader")), explanation_languages([body.get("language")])
+        store.check_readable(d)
+        check_allowed(reader, invented=d.meta["invented"], redacted=d.meta["redacted"])
+        result = d.reading(reader.id)
+        if not result or result["error"]:
+            raise StoreError("Let Helo read this letter first.")
+        jobs.add(d, reader, detail=language)
+        return {"ok": True}
 
     @app.post("/api/read/stop")
     def stop():
         jobs.cancel_waiting()
         return {"ok": True}
+
+    if access:
+        @app.get("/sign-in")
+        def sign_in_page():
+            return FileResponse(STATIC / "sign-in.html")
+
+        @app.post("/api/sign-in")
+        async def sign_in(request: Request):
+            body = await request.json()
+            try:
+                session = access.sign_in(str(body.get("code", "")))
+            except PermissionError:
+                raise HTTPException(429, f"Too many wrong codes. Wait {WAIT} seconds and try again.") from None
+            if not session:
+                say("Another device typed a wrong access code")
+                raise HTTPException(403, "This code is not right. Look at the terminal again: the code changes at every start.")
+            say("Another device signed in")
+            response = JSONResponse({"ok": True})
+            response.set_cookie(access.cookie, session, httponly=True, samesite="strict", max_age=30 * 86400)
+            return response
 
     @app.get("/")
     def home():
@@ -247,20 +289,41 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     return app
 
 
-def serve(store: Store, port: int, demo: bool) -> None:
+def _listen(address: str, port: int) -> socket.socket:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind((address, port))
+    except OSError:
+        s.close()
+        raise StoreError(f"Port {port} is already in use. Is the workbench still running? Stop it, or choose another port with --port.") from None
+    return s
+
+
+def serve(store: Store, port: int, demo: bool, network: bool = False) -> None:
     console = Console()
+    access = None
+    if network:
+        if not (address := network_address()):
+            raise StoreError("This computer has no address in a home network. Connect it to your Wi-Fi or cable first.")
+        access = Access(address, port)
+    sockets = [_listen(a, port) for a in ("127.0.0.1", *([access.address] if access else []))]
     documents = store.documents()
     samples = sum(d.sample for d in documents)
     readers, _ = available_readers()
     for name, value in [
         ("Open", f"http://localhost:{port}"),
+        *([("Network", f"{access.url} for other devices in your network"), ("Code", access.code)] if access else []),
         ("Letters", f"{samples} invented" + (", demo: the private folder is not used" if demo else f", {len(documents) - samples} of yours")),
         ("Models", ", ".join(r.name + ("" if r.local else " (outside service)") for r in readers) or "none available, see “How it works”"),
         ("Version", PIPELINE_VERSION), ("Stop", "Ctrl+C")]:
         console.say(f"{name:9}{value}", stamp=False)
     console.say()
-    app = create_app(store, port, demo, console)
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    app = create_app(store, port, demo, console, access)
+    try:
+        uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False)).run(sockets=sockets)
+    except KeyboardInterrupt:
+        pass
     console.now(None)
     for job in app.state.jobs.list():
         console.say(f"{job['document']}  {'Interrupted, nothing was saved' if job['state'] == 'reading' else 'Was still waiting'}. Start the reading again when you need it")

@@ -18,6 +18,10 @@ What was decided, by whom, and why. Add new entries at the end of the right tabl
 | D8 | 2026-12-15 | The name is Helo | Owner's choice |
 | D20 | 2026-12-15 | Phase 1 starts now and gets a local interface to manage documents and see how Helo behaves | Owner's request. Changes D13: the test is still about reading, but no longer a script only |
 | D25 | 2026-12-15 | Use the models already installed with the Unsloth app instead of downloading others | Owner's request: no duplicate models |
+| D29 | 2026-12-16 | The workbench can be opened from other devices in the home network, when started with `--network` | Owner's request |
+| D31 | 2026-12-16 | While testing, explanations are in English only. German and Arabic can be chosen | Owner's request: saves time. The product keeps all three languages |
+| D34 | 2026-12-16 | Two explanations: brief with every reading, detailed on request | Owner's request: forms and long letters hold more than a summary shows. On request, because it takes minutes |
+| D35 | 2026-12-16 | Helo stays with Qwen4 35B for now | Owner's choice: the results are good. Faster and smaller candidates are listed in [models](document-reading.md#which-model) |
 
 ## Proposed
 
@@ -40,5 +44,8 @@ What was decided, by whom, and why. Add new entries at the end of the right tabl
 | D26 | A letter too long for a model is explained from notes on each part, and the result names the pages covered | Cutting it off hid what the last pages asked for | End of Phase 1 |
 | D27 | Helo ignores text that nobody can see on the page, and warns about it | A hidden sentence moved a deadline in a test letter, and Helo showed that date as certain | Phase 2 |
 | D28 | Test letters from the internet stay outside the repository. Sets that may contain real people's data are treated like real letters | Protects the people in them, and one of the sets states no licence | End of Phase 1 |
+| D30 | Other devices need an access code that changes at every start. Without encryption for now | Real letters would otherwise be open to everyone in the Wi-Fi. Accounts and encryption belong to the family app | Phase 2 |
+| D32 | Code finds ticks and filled-in fields and writes them into the text. The model does not judge them | AI models are unreliable at ticks, and a tick can change the meaning of a form ([research](document-reading.md)) | End of Phase 1 |
+| D33 | No template for each document. Two independent readings of scans and photos, and a question where they differ | Templates break silently when a form changes ([research](document-reading.md)) | End of Phase 1 |
 
 To accept a proposal, move it to the first table with the date, and note any change.
