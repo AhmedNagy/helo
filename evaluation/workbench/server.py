@@ -20,6 +20,7 @@ from helo.reading.models import ReaderError, available_readers, check_allowed
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION, STEPS
 
+from ..console import Console, Silent
 from ..jobs import Jobs
 from ..score import TARGETS, compare, comparison, group_of, scores
 from ..store import (TARGET_COUNTS, TARGET_DEVELOPMENT, TARGET_EXTRA, TARGET_FINAL, TARGET_TOTAL, Document, Store, StoreError,
@@ -41,17 +42,20 @@ def _in_cloud(folder: Path) -> bool:
     return any(p in str(folder) for p in ("Mobile Documents", "CloudStorage", "Dropbox", "OneDrive", "Google Drive"))
 
 
-def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
+def create_app(store: Store, port: int, demo: bool = False, console: Console | None = None) -> FastAPI:
     app = FastAPI(title="Helo workbench", docs_url=None, redoc_url=None, openapi_url=None)
-    jobs = Jobs(store)
+    say = (console or Silent()).say
+    jobs = app.state.jobs = Jobs(store, console)
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
         # Other websites open in the same browser must not reach these documents.
         if request.headers.get("host") not in hosts:
+            say("Refused a request sent to another address")
             return JSONResponse({"detail": "Unknown address."}, 403)
         if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
+            say("Refused a change that did not come from the workbench")
             return JSONResponse({"detail": "Not sent by the workbench."}, 403)
         response = await call_next(request)
         response.headers.update({
@@ -62,6 +66,7 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
     @app.exception_handler(StoreError)
     @app.exception_handler(ReaderError)
     async def user_error(_, error):
+        say(f"Not done: {error}")
         return JSONResponse({"detail": str(error)}, 400)
 
     def find(id: str) -> Document:
@@ -142,11 +147,13 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
     @app.post("/api/private-folder")
     def create_private():
         store.create_private()
+        say("Private folder created")
         return {"ok": True}
 
     @app.post("/api/final-test")
     def open_final():
         store.open_final()
+        say("Final test opened")
         return {"ok": True}
 
     # --- Documents -------------------------------------------------------------------------
@@ -157,6 +164,7 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
         document = store.add([await f.read() for f in files], {
             "language": language, "title": title, "arrival_date": arrival_date or None, "served_date": served_date or None,
             "invented": invented, "set": set or None})
+        say(f"{document.id}  Added, {len(files)} file{'s' if len(files) != 1 else ''}")
         return {"id": document.id}
 
     @app.get("/api/documents/{id}")
@@ -180,6 +188,7 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
     async def change(id: str, request: Request):
         find(id)
         store.update(id, await request.json())
+        say(f"{id}  Details changed")
         return {"ok": True}
 
     @app.delete("/api/documents/{id}")
@@ -188,17 +197,20 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
         if jobs.busy(id):
             raise StoreError("This document is being read. Try again when it is finished.")
         store.delete(id)
+        say(f"{id}  Deleted")
         return {"ok": True}
 
     @app.put("/api/documents/{id}/answers")
     async def answers(id: str, request: Request):
         find(id).save_label(await request.json())
+        say(f"{id}  Correct answers saved")
         return {"ok": True}
 
     @app.post("/api/documents/{id}/judge")
     async def judge(id: str, request: Request):
         body = await request.json()
         find(id).judge(str(body.get("reading")), str(body.get("language")), body.get("good"))
+        say(f"{id}  Explanation judged")
         return {"ok": True}
 
     @app.get("/api/documents/{id}/pages/{number}")
@@ -236,5 +248,20 @@ def create_app(store: Store, port: int, demo: bool = False) -> FastAPI:
 
 
 def serve(store: Store, port: int, demo: bool) -> None:
-    print(f"Helo workbench: http://localhost:{port}" + ("  (demo: the private folder is not used)" if demo else ""))
-    uvicorn.run(create_app(store, port, demo), host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    console = Console()
+    documents = store.documents()
+    samples = sum(d.sample for d in documents)
+    readers, _ = available_readers()
+    for name, value in [
+        ("Open", f"http://localhost:{port}"),
+        ("Letters", f"{samples} invented" + (", demo: the private folder is not used" if demo else f", {len(documents) - samples} of yours")),
+        ("Models", ", ".join(r.name + ("" if r.local else " (outside service)") for r in readers) or "none available, see “How it works”"),
+        ("Version", PIPELINE_VERSION), ("Stop", "Ctrl+C")]:
+        console.say(f"{name:9}{value}", stamp=False)
+    console.say()
+    app = create_app(store, port, demo, console)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    console.now(None)
+    for job in app.state.jobs.list():
+        console.say(f"{job['document']}  {'Interrupted, nothing was saved' if job['state'] == 'reading' else 'Was still waiting'}. Start the reading again when you need it")
+    console.say("Workbench stopped")

@@ -38,5 +38,7 @@ What was decided, by whom, and why. Add new entries at the end of the right tabl
 | D23 | Code searches every letter for deadlines a second time, independent of the model | A missed deadline is the worst mistake, and it happened in the first run | Phase 2 |
 | D24 | Until state holidays are supported, count only the nine nationwide ones | Can make a deadline earlier, never later | Phase 2 |
 | D26 | A letter too long for a model is explained from notes on each part, and the result names the pages covered | Cutting it off hid what the last pages asked for | End of Phase 1 |
+| D27 | Helo ignores text that nobody can see on the page, and warns about it | A hidden sentence moved a deadline in a test letter, and Helo showed that date as certain | Phase 2 |
+| D28 | Test letters from the internet stay outside the repository. Sets that may contain real people's data are treated like real letters | Protects the people in them, and one of the sets states no licence | End of Phase 1 |
 
 To accept a proposal, move it to the first table with the date, and note any change.

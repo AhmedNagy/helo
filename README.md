@@ -14,7 +14,7 @@ You need a Mac with macOS 26 or later, Apple Intelligence turned on, Apple's com
 uv run helo-eval workbench
 ```
 
-Then open [localhost:8321](http://localhost:8321). It starts with 15 invented letters. Everything runs on your Mac: no letter leaves it.
+Then open [localhost:8321](http://localhost:8321). It starts with 15 invented letters. Everything runs on your Mac: no letter leaves it. The terminal shows what Helo is doing, step by step, but never what a letter says. Stop it with Ctrl+C.
 
 Helo uses the language model built into macOS, and any MLX model you downloaded with the [Unsloth](https://unsloth.ai) app. Choose between them in the workbench. An Unsloth model is slower and needs about 20 GB of memory, but also reads Arabic.
 

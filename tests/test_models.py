@@ -238,3 +238,19 @@ def test_repeated_sentences_are_removed():
     from helo.reading.extract import _once
 
     assert _once("Zahlen Sie 5,00 € am 3. Mai. Danke. Zahlen Sie 5,00 € am 3. Mai.") == "Zahlen Sie 5,00 € am 3. Mai. Danke."
+
+
+def test_a_temporary_macos_error_is_tried_once_more(monkeypatch):
+    from types import SimpleNamespace
+
+    from helo.reading import mac
+
+    answers = [SimpleNamespace(returncode=1, stderr="Something failed inside macOS (X). Try again.", stdout=""), SimpleNamespace(returncode=0, stderr="", stdout="{}")]
+    monkeypatch.setattr(mac, "_binary", lambda: "helper")
+    monkeypatch.setattr(mac.time, "sleep", lambda _: None)
+    monkeypatch.setattr(mac.subprocess, "run", lambda *a, **k: answers.pop(0))
+    assert mac.run("ocr") == {} and answers == []
+    answers[:] = [SimpleNamespace(returncode=1, stderr="The page is too long for this model.", stdout="")] * 2
+    with pytest.raises(mac.MacError):
+        mac.run("generate")
+    assert len(answers) == 1  # a lasting problem is not repeated

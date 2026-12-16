@@ -17,6 +17,7 @@ from pathlib import Path
 
 from helo.reading.models import ReaderError, available_readers
 
+from .console import Console
 from .jobs import read
 from .score import GROUPS, TARGETS, scores
 from .store import Store, StoreError
@@ -73,15 +74,17 @@ def main() -> None:
                 reader = pick_reader(args.reader)
                 chosen = [store.get(i) for i in args.ids] if args.ids else [
                     d for d in store.documents() if group_of(d) == args.set or (args.set is None and group_of(d) != "final")]
-                for d in chosen:
-                    result = read(store, d, reader)
-                    print(f"{d.id:10} {result['seconds']:6.1f} s  {result['error'] or ('needs confirmation' if result['needs_confirmation'] else 'certain')}")
+                console = Console()
+                for i, d in enumerate(chosen, 1):
+                    read(store, d, reader, console=console, place=f"{i} of {len(chosen)}")
             else:
                 for group, data in scores(store.documents(), pick_reader(args.reader).id).items():
                     print(f"\n{group}: {data['scored']} scored, {data['labelled']} with answers, {data['total']} in total")
                     for language, m in data["languages"].items():
                         print(f"  {language} ({m['documents']})")
                         show(m)
+        except KeyboardInterrupt:
+            sys.exit("\nStopped.")
         except (StoreError, ReaderError) as e:
             sys.exit(str(e))
         except KeyError as e:

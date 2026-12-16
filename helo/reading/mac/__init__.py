@@ -7,11 +7,15 @@ import json
 import platform
 import shutil
 import subprocess
+import time
 import sys
 from functools import lru_cache
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("helper.swift")
+
+
+_TEMPORARY = "Something failed inside macOS"  # see helper.swift
 
 
 class MacError(RuntimeError):
@@ -37,14 +41,19 @@ def _binary() -> Path:
 
 
 def run(*args: str, stdin: dict | None = None, timeout: int = 180) -> dict:
-    try:
-        done = subprocess.run([str(_binary()), *args], input=json.dumps(stdin) if stdin else None,
-                              capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise MacError("The model took too long to answer.") from None
-    if done.returncode:
-        raise MacError(done.stderr.strip()[:300] or "The macOS helper failed.")
-    return json.loads(done.stdout)
+    for attempt in (1, 2):
+        try:
+            done = subprocess.run([str(_binary()), *args], input=json.dumps(stdin) if stdin else None,
+                                  capture_output=True, text=True, timeout=timeout,
+                                  start_new_session=True)  # Ctrl+C must not look like a failed reading
+        except subprocess.TimeoutExpired:
+            raise MacError("The model took too long to answer.") from None
+        if not done.returncode:
+            return json.loads(done.stdout)
+        # macOS sometimes fails while it loads its own models, and works a moment later.
+        if attempt == 2 or not done.stderr.startswith(_TEMPORARY):
+            raise MacError(done.stderr.strip()[:300] or "The macOS helper failed.")
+        time.sleep(2)
 
 
 def version() -> str:

@@ -165,15 +165,15 @@ def start_of_period(text: str) -> str:
 
 # --- Amounts ------------------------------------------------------------------------
 
-_AMOUNT = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,\s '٬]\d{3})*(?:[.,٫](?:\d{2}|-))?(?![\d])|(?<![\d.,])\d+(?:[.,٫]\d{2})?(?![\d])")
+_AMOUNT = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,\s '٬٫]\d{3})*(?:[.,٫](?:\d{2}|-))?(?![\d])|(?<![\d.,])\d+(?:[.,٫]\d{2})?(?![\d])")
 
 
 def find_amounts(text: str) -> list[Decimal]:
     return [value for value, _ in _amounts(text)]
 
 
-_MONEY_AFTER = re.compile(r"\s?(?:€|£|\$|eur(?:o|os)?\b|gbp\b|usd\b|egp\b|sar\b|aed\b|يورو|جنيه|ريال|درهم|دولار)", re.I)
-_MONEY_BEFORE = re.compile(r"(?:€|£|\$|\b(?:eur|euro|gbp|usd|egp|sar|aed))\s?$", re.I)
+_MONEY_AFTER = re.compile(r"\s?(?:€|£|\$|eur(?:o|os)?\b|gbp\b|usd\b|chf\b|egp\b|sar\b|aed\b|يورو|جنيه|ريال|درهم|دولار|ر\.\s?س|ج\.\s?م|د\.\s?إ)", re.I)
+_MONEY_BEFORE = re.compile(r"(?:€|£|\$|\b(?:eur|euro|gbp|usd|chf|egp|sar|aed))\s?$", re.I)
 _UNIT_AFTER = re.compile(r"\s?(?:%|‰|°|[kmg]?wh\b|kw\b|ct\b|cents?\b|prozent|percent|m²|m³|m[23]\b|qm\b|cbm\b|km\b|cm\b|mm\b|kg\b|liter\b|stück\b|stk\b|personen\b|persons\b|people\b"
                          r"|tag(?:e|en)?\b|woche(?:n)?\b|monat(?:e|en)?\b|jahr(?:e|en)?\b|days?\b|weeks?\b|months?\b|years?\b|std\b|stunden?\b|hours?\b|uhr\b|punkte?\b|points?\b)", re.I)
 
@@ -199,8 +199,8 @@ def _amounts(text: str) -> list[tuple[Decimal, tuple[int, int]]]:
 
 
 def currency_of(text: str) -> str | None:
-    for code, pattern in [("EUR", r"€|\beuro?\b|يورو"), ("GBP", r"£|\bgbp\b"), ("USD", r"\$|\busd\b|دولار"), ("EGP", r"\begp\b|جنيه"),
-                          ("SAR", r"\bsar\b|ريال"), ("AED", r"\baed\b|درهم")]:
+    for code, pattern in [("EUR", r"€|\beuro?\b|يورو"), ("GBP", r"£|\bgbp\b"), ("USD", r"\$|\busd\b|دولار"), ("CHF", r"\bchf\b"), ("EGP", r"\begp\b|جنيه|ج\.\s?م"),
+                          ("SAR", r"\bsar\b|ريال|ر\.\s?س"), ("AED", r"\baed\b|درهم|د\.\s?إ")]:
         if re.search(pattern, text, re.IGNORECASE):
             return code
     return None
@@ -210,17 +210,20 @@ def currency_of(text: str) -> str | None:
 
 _CUE = re.compile(
     r"(?:\bbis\b|spätestens|innerhalb|binnen|\bfrist|fällig|zahlbar|termin am|\bwithin\b|no later than|\bdue\b|\bby\b|\buntil\b|\bbefore\b|deadline"
-    r"|خلال|قبل|أقصاه|اقصاه|حتى|موعد)", re.IGNORECASE)
+    r"|خلال|قبل|أقصاه|اقصاه|حتى|موعد|ستح[قف]ا[قف]|تستحق)", re.IGNORECASE)
 # "vom 1.1.2027 bis 31.12.2027" is a time span. "von 312,40 € bis 8.4.2027" is not.
 _RANGE = re.compile(r"\b(?:vom|von|from|between|ab|zeitraum:?|period:?)\s+(?:dem\s+)?\d{1,2}(?![^€£$]*\beur)(?:\.\s?\d|/\d|\.?\s?[a-zä])[^€£$]{0,18}$", re.IGNORECASE)
 
 
+_DATE_BEFORE = re.compile(r"\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4})?\s*(?:bis|-|–|until|to)\s*(?:zum\s+)?$", re.IGNORECASE)  # "01.01.2023 bis "
 _APPOINTMENT = re.compile(r"\btermin\b|\buhr\b|appointment|\bo'clock\b|\b\d{1,2}(?::\d\d)?\s?[ap]m\b|einladung|laden (?:wir )?sie|موعدكم|الساعة", re.IGNORECASE)
 
 
 def is_time_span(text: str, start: int) -> bool:
     """True if the date at `start` is the end of a span such as "vom 11.1. bis 15.1."."""
     before = text[max(0, start - 60):start]
+    if _DATE_BEFORE.search(before):
+        return True
     cues = list(_CUE.finditer(before))
     return bool(cues and _RANGE.search(before[: cues[-1].start()]))
 

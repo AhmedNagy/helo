@@ -14,13 +14,20 @@ from .mac import MacError
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "7"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "8"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
+LOAD_MODEL = "Load the model"
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
 
 
 def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arrived: date | None, served: date | None,
-                  invented: bool, redacted: bool, progress: Callable[[str], None] = lambda _: None) -> dict:
+                  invented: bool, redacted: bool, progress: Callable[[str], None] = lambda _: None,
+                  finished: Callable[[int, dict], None] = lambda *_: None) -> dict:
+    """`progress` hears what starts, `finished` gets the number and record of each step. Neither is told what the letter says."""
     check_allowed(reader, invented=invented, redacted=redacted)
     result: dict = {
         "reader": {"id": reader.id, "name": reader.name, "version": reader.version, "local": reader.local},
@@ -34,6 +41,7 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         nonlocal begun
         now = time.monotonic()
         result["steps"].append({"name": STEPS[len(result["steps"])], "seconds": round(now - begun, 1), "note": note, "ok": ok})
+        finished(len(result["steps"]), result["steps"][-1])
         begun = now
 
     try:
@@ -42,19 +50,19 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         text = "\n".join(p.text for p in pages)
         language = language_of(text)
         source = "text in the file" if all(p.text_from == "file" for p in pages) else "text recognition"
-        done(f"{len(pages)} page{'s' if len(pages) != 1 else ''}, {source}, {LANGUAGES.get(language, 'unknown language')}")
+        done(f"{_count(len(pages), 'page')}, {source}, {LANGUAGES.get(language, 'unknown language')}")
 
         if language in LANGUAGES and language not in reader.languages:
             raise ReaderError(f"This model cannot read {LANGUAGES[language]}. Choose another model.")
         if not text.strip():
             raise ReaderError("No text could be read. A new photo may help.")
 
-        progress("Load the model")
+        progress(LOAD_MODEL)
         reader.prepare()
         begun = time.monotonic()  # loading happens once for many letters, so it is not part of the reading time
         progress(STEPS[1])
         raw = extract(reader, pages, lambda part: progress(f"{STEPS[1]}: {part.lower()}"))
-        done(f"{len(raw['amounts'])} amounts and {len(raw['deadlines'])} deadline passages reported by the model")
+        done(f"{_count(len(raw['amounts']), 'amount')} and {_count(len(raw['deadlines']), 'deadline passage')} reported by the model")
 
         progress(STEPS[2])
         checked = check(raw, pages, arrived, served)
@@ -62,7 +70,7 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         doubtful = sum(not f["certain"] for f in checked["facts"])
         extra = sum(f["found_by"] == "code" and f["kind"] == "deadline" for f in checked["facts"])
         done(f"{len(checked['facts']) - doubtful} of {len(checked['facts'])} details confirmed in the letter"
-             + (f", {extra} deadline passage{'s' if extra != 1 else ''} the model missed" if extra else ""))
+             + (f", {_count(extra, 'deadline passage')} the model missed" if extra else ""))
         unsure = sum(not d["certain"] for d in checked["deadlines"])
         done(f"{len(checked['deadlines'])} found" + (f", {unsure} uncertain" if unsure else ""))
 

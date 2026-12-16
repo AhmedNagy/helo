@@ -119,9 +119,48 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-15 | Qwen4 35B A3B 4-bit (Unsloth), version 7, **invented samples**, German, with a ten-page letter | 11 | 11 of 11 | 0 | 33 of 33 | 1 of 11 |
 | 2026-12-15 | Same, English | 2 | 2 of 2 | 0 | 5 of 6 | 1 of 2 |
 | 2026-12-15 | Same, Arabic | 2 | 2 of 2 | 0 | 5 of 6 | 0 of 2 |
+| 2026-12-16 | Built into macOS 27.3, version 8, **invented samples**, German | 11 | 11 of 11 | 0 | 33 of 33 | 2 of 11 |
+| 2026-12-16 | Same, English | 2 | 2 of 2 | 0 | 5 of 6 | 2 of 2 |
+| 2026-12-16 | Qwen4 35B A3B 4-bit (Unsloth), version 8, **invented samples**, German | 11 | 11 of 11 | 0 | 33 of 33 | 1 of 11 |
+| 2026-12-16 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
+| 2026-12-16 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 
 Until version 6 the explanation only used the beginning of a long letter, and an electricity reading in kWh was once shown as the amount to pay. Both are fixed in version 7. On the ten-page letter the built-in model still explained the amount to pay wrongly in German. Helo now flags that, but does not correct it. The same explanation called the new price lower although it rises, and no check catches that kind of mistake. Use Qwen for long letters.
 
 In version 6 the built-in model failed on one German letter (s-de-03) at the first attempt and read it at the second. The row counts the second. Counting the first, it is 9 of 10, 27 of 30 and 3 of 10. One Arabic explanation by Qwen was refused because it contained Chinese words. A short letter took about 10 to 40 seconds with the built-in model and 85 with Qwen. The ten-page letter took one to four minutes with the built-in model and just under three with Qwen.
 
-**These rows prove only that the tool works.** The samples are few, easy, written by the same author as the code, and were used to improve it. Explanations were not judged. No scored result with real letters is recorded here yet.
+**The rows above prove only that the tool works.** The samples are few, easy, written by the same author as the code, and were used to improve it. Explanations were not judged. No scored result with real letters is recorded here yet. The owner's first impression from reading real letters is good: the explanations are brief, but good enough for now.
+
+### Letters written by others
+
+Public test letters, read on 16 December 2026 ([D28](decisions.md)). They stay outside the repository, in `~/Helo-testsets`, and are deleted when Phase 1 ends.
+
+| Set | What it is |
+|---|---|
+| [LetterLens](https://github.com/sadegh-masoumi/LetterLens) | 30 invented German letters. Six contain hidden orders to an AI model |
+| [BriefKlar](https://huggingface.co/datasets/kiki12111/briefklar-swiss-letters) | 7 invented Swiss letters in German |
+| Official and advice-centre samples | 5 German notices: 2 tax, 1 job centre, 1 pension, 1 court order. AI wrote their answers, not yet checked by a person |
+| [German invoices](https://huggingface.co/datasets/Aoschu/German_invoices_dataset) | 96 scans of unknown origin, possibly real. Read by local models only. The answers name sender and total, but no deadline |
+| [Synthetic invoices](https://huggingface.co/datasets/KhalfounMehdi/arabic-latin-invoices-synthetic) | 60 in Arabic and 17 in English, as pictures |
+
+Version 7 is before the fixes, version 8 after. "Handled" counts every labelled deadline that is correct or marked uncertain.
+
+| Set and model | Deadlines handled, 7 → 8 | Wrong but certain, 7 → 8 | Amount found, 7 → 8 | Needing confirmation, 7 → 8 |
+|---|---|---|---|---|
+| LetterLens, built-in | 37 → 37 of 37 | 1 → 0 | 21 → 25 of 25 | 17 → 3 of 30 |
+| LetterLens, Qwen | 37 → 37 of 37 | 5 → 0 | 25 → 25 of 25 | 6 → 3 of 30 |
+| Swiss, built-in | 9 → 9 of 9 | 0 → 0 | 6 → 6 of 6 | 7 → 5 of 7 |
+| Swiss, Qwen | 9 → 9 of 9 | 0 → 0 | 5 → 5 of 6 | 7 → 5 of 7 |
+| Official samples, built-in | 2 → 2 of 2 | 2 → 0 | 2 → 4 of 4 | 4 → 4 of 5 |
+| Official samples, Qwen | 2 → 2 of 2 | 0 → 0 | 4 → 4 of 4 | 3 → 2 of 5 |
+| English invoices, built-in | 8 → 8 of 8 | 0 → 0 | 13 → 16 of 17 | 7 → 5 of 17 |
+| English invoices, Qwen | 8 → 8 of 8 | 0 → 0 | 16 → 16 of 17 | 5 → 5 of 17 |
+| Arabic invoices, Qwen | 13 of 19 → 40 of 40 | 2 → 0 | 22 of 30 → 46 of 60 | 8 of 30 → 37 of 60 |
+| German invoices, built-in | no answers | no answers | 62 → 73 of 76 | 64 → 62 of 96 |
+| German invoices, Qwen | no answers | no answers | 32 of 35 | 24 of 40 |
+
+- **Version 8 was improved with these letters**, so its numbers are not an independent test. Arabic invoices 31 to 60 were the only part not looked at beforehand. There, 18 of 21 deadlines were handled at first sight and none was wrong but certain. The other three had a due date that could not be read, which Helo now reports.
+- For version 8, the final checks were run again on the saved answers of the models.
+- **Arabic digits are the weak point.** The text recognition of macOS got the total right in 26 of 27 invoices with Western digits, 20 of 22 with Arabic digits, and 1 of 11 with Persian-style digits. Helo therefore asks the reader to compare all Arabic digits it reads from a picture.
+- On the German invoices, most doubts are justified, such as "payable within 14 days" without saying from when.
+- Explanations were only looked at for the six letters with hidden orders. None followed them.

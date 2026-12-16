@@ -79,18 +79,23 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 | `helo/reading/` | `pages` (text with positions), `extract` (what the model is asked), `check` (does it stand in the letter?), `explain`, `models` (who may read what), `pipeline` |
 | `helo/reading/mac/` | Apple's text recognition and built-in model, in Swift |
 | `helo/reading/unsloth/` | Uses models installed with the Unsloth app, without copying them |
-| `evaluation/` | Storage, scoring, command line and the workbench |
+| `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
 | `samples/` | Invented letters, their answers, and the script that draws them |
 
 How the rules in [AGENTS.md](../AGENTS.md) are kept:
 
 - **The model only copies words.** Code finds those words in the letter, reads dates and amounts from them, and marks everything else uncertain.
+- **Helo reads only what a person can see.** A PDF can hide text that is white, tiny or beside the page, to give orders to an AI model. `render.py` compares every word with the picture of the page, leaves out what is invisible, and reports it.
+- **A date is a certain deadline only if the letter's wording says so.** The model's claim is not enough. Dates in a passage addressed to a computer are never certain.
+- **Arabic digits read from a picture are never certain.** The text recognition misreads them, and Helo cannot notice ([results](evaluation.md#letters-written-by-others)).
 - **Long letters are explained from all their pages.** If a letter doesn't fit into one request, the model first writes notes on each part. Code drops notes with numbers that are not in that part, and the result names the pages it covers.
 - **Numbers are only money if the letter says so.** Code drops amounts with another unit, such as kWh, and tells subtotals from the sum still to pay.
 - **Deadline sentences are written by code** in all three languages. The model only describes the letter.
 - **Real documents go to local models only.** `check_allowed` in `models.py` is the one place that decides. Local means this computer or a numbered address in the home network. Ollama's hosted models count as outside, although their address looks local.
 - **Unsloth models run without any network access.** Helo starts Unsloth's own Python in a macOS sandbox that blocks the network, and passes letters through a pipe. It needs neither Unsloth's server nor an API key. A test checks the block.
 - **Files are opened in a separate process**, and their type is judged by content.
+- **The terminal shows progress, not contents.** `evaluation/console.py` prints the letter's number, the step, counts and times. It never prints a title, sender, amount or date, and for a fault only its kind and place in the code.
+- **Stopping is safe.** Ctrl+C ends a running model at once. An interrupted letter keeps its earlier result and is not recorded as failed.
 - **The workbench answers this computer only** and refuses requests from other websites.
 - **Not yet:** households (Phase 1 has one user and no database) and a log of who opened what.
 

@@ -39,6 +39,7 @@ class Page:
     height: int
     lines: list[dict] = field(default_factory=list)  # text, confidence, box [x, y, w, h] from 0 to 1
     text_from: str = "image"  # "file" when the PDF contains text, else "image"
+    hidden: int = 0  # words in the file that nobody can see on the page. Helo does not read them.
 
     @property
     def text(self) -> str:
@@ -47,7 +48,7 @@ class Page:
 
 def load_pages(files: list[Path], folder: Path) -> list[Page]:
     """Render and read all files in order. The result is kept in `folder` and reused."""
-    index = folder / "pages.json"
+    index = folder / "pages-2.json"  # raise when pages are read differently
     if index.exists():
         return [Page(**p) for p in json.loads(index.read_text())]
     folder.mkdir(parents=True, exist_ok=True)
@@ -59,7 +60,7 @@ def load_pages(files: list[Path], folder: Path) -> list[Page]:
             try:
                 done = subprocess.run(
                     [sys.executable, "-m", "helo.reading.render", str(source), str(folder), str(len(pages) + 1)],
-                    capture_output=True, text=True, timeout=180)
+                    capture_output=True, text=True, timeout=180, start_new_session=True)
             except subprocess.TimeoutExpired:
                 raise UnreadableFile("Opening the file took too long.") from None
             if done.returncode:
@@ -73,7 +74,8 @@ def load_pages(files: list[Path], folder: Path) -> list[Page]:
     return pages
 
 
-_ONLY_NUMBERS = re.compile(r"^[-+\d٠-٩.,٫٬%\s]*\d[\d٠-٩.,٫٬%\s-]*(?:€|EUR|Euro|يورو)?$|^[€£$]\s?[\d.,]+$")
+_ONLY_NUMBERS = re.compile(r"^[-+\d٠-٩.,٫٬%\s]*\d[\d٠-٩.,٫٬%\s-]*(?:€|EUR|Euro|CHF|USD|\$|£|يورو|ريال|جنيه|درهم|دولار|ر\.?\s?س\.?|ج\.?\s?م\.?|د\.?\s?إ\.?)?$|^[€£$]\s?[\d.,]+$"
+                           r"|^[\d٠-٩۰-۹]{1,4}([./-])[\d٠-٩۰-۹]{1,2}\1[\d٠-٩۰-۹]{2,4}$")
 
 
 def join_amounts(lines: list[dict]) -> list[dict]:

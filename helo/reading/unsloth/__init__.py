@@ -80,6 +80,7 @@ class _Process:
         self._model = ""
         self._answers: queue.Queue = queue.Queue()
         self._idle: threading.Timer | None = None
+        self._closing = False
 
     def ready(self, model: str) -> bool:
         return self._model == model and self._running is not None and self._running.poll() is None
@@ -112,6 +113,8 @@ class _Process:
             self.stop()
             raise UnslothError(too_late) from None
         if line is None:
+            if self._closing:
+                threading.Event().wait()  # Helo is ending. An interrupted letter must not be saved as a failed one.
             self.stop()
             raise UnslothError("Unsloth stopped unexpectedly. Another loaded model may be using the memory: close it and try again.")
         answer = json.loads(line)
@@ -155,7 +158,21 @@ class _Process:
                 pass
             process.wait()
 
+    def close(self) -> None:
+        """Helo is ending: free the memory now, even in the middle of an answer."""
+        if self._lock.acquire(timeout=0.5):
+            try:
+                return self.stop()
+            finally:
+                self._lock.release()
+        self._closing = True
+        if process := self._running:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
 
 _process = _Process()
-atexit.register(_process.stop)
+atexit.register(_process.close)
 prepare, ask, stop = _process.start, _process.ask, _process.stop

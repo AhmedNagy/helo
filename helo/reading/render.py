@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 LONGEST_SIDE = 2200
@@ -24,31 +25,62 @@ def _save(image, out: Path, number: int) -> dict:
     return {"number": number, "image": name, "width": image.width, "height": image.height, "lines": [], "text_from": "image"}
 
 
-def _pdf_lines(page) -> list[dict]:
-    """Lines built from single characters. Ready-made text blocks in PDFs are often broken up."""
+SMALLEST_TEXT = 2.0  # points. Nobody can read a line whose tallest letter is lower than this.
+WEAKEST_INK = 40  # difference in brightness, of 255, between a word and the paper around it
+
+
+def _pdf_lines(page, picture) -> tuple[list[dict], int]:
+    """Lines built from single characters, and how many words were left out because they cannot be seen.
+
+    A file can contain text that a person never sees: white on white, tiny, or
+    beside the page. It has been used to give orders to AI models. Helo reads what
+    the reader of the letter can read, so each word must leave ink on the picture.
+    """
     width, height = page.get_size()
     text = page.get_textpage()
-    lines, words, box = [], "", None
+    grey = picture.convert("L")
+    sx, sy = grey.width / width, grey.height / height
+    lines, word, line, hidden = [], None, [], 0  # word: [text, l, b, r, t]
 
-    def close() -> None:
-        nonlocal words, box
-        clean = " ".join(words.split())
-        if clean and box:
-            l, b, r, t = box
-            lines.append({"text": clean, "confidence": 1.0, "box": [l / width, 1 - t / height, (r - l) / width, (t - b) / height]})
-        words, box = "", None
+    def seen(w: list) -> bool:
+        _, l, b, r, t = w
+        area = (max(0, int(l * sx)), max(0, int((height - t) * sy)), min(grey.width, int(r * sx) + 1), min(grey.height, int((height - b) * sy) + 1))
+        if area[2] <= area[0] or area[3] <= area[1]:
+            return False  # beside the page
+        dark, light = grey.crop(area).getextrema()
+        return light - dark >= WEAKEST_INK
+
+    def close_word() -> None:
+        nonlocal word
+        if word and word[0].strip():
+            line.append(word)
+        word = None
+
+    def close_line() -> None:
+        nonlocal hidden
+        close_word()
+        tiny = line and max(w[4] - w[2] for w in line) < SMALLEST_TEXT and any(c.isalnum() for w in line for c in w[0])
+        shown = [] if tiny else [w for w in line if seen(w)]
+        hidden += len(line) - len(shown)
+        if shown:
+            l, b, r, t = min(w[1] for w in shown), min(w[2] for w in shown), max(w[3] for w in shown), max(w[4] for w in shown)
+            lines.append({"text": " ".join(w[0] for w in shown), "confidence": 1.0,
+                          "box": [l / width, 1 - t / height, (r - l) / width, (t - b) / height]})
+        line.clear()
 
     for i in range(text.count_chars()):
         char = text.get_text_range(i, 1)
         if char in ("\r", "\n", "\r\n"):
-            close()
+            close_line()
             continue
-        words += char.replace("\ufffe", "-").replace("\x02", "-")  # hyphen at the end of a line
-        if char.strip():
+        char = char.replace("\ufffe", "-").replace("\x02", "-").replace("\xad", "-")  # hyphen at the end of a line
+        if not char.strip():
+            close_word()
+        elif unicodedata.category(char[0]) != "Cf":  # characters without a shape, such as zero-width spaces
             l, b, r, t = text.get_charbox(i)
-            box = (l, b, r, t) if box is None else (min(box[0], l), min(box[1], b), max(box[2], r), max(box[3], t))
-    close()
-    return lines
+            word = [char, l, b, r, t] if word is None else [word[0] + char, min(word[1], l), min(word[2], b), max(word[3], r), max(word[4], t)]
+    close_line()
+    return lines, hidden
 
 
 def _usable(lines: list[dict]) -> bool:
@@ -68,10 +100,14 @@ def render(source: Path, out: Path, first: int) -> list[dict]:
         pages = []
         for i, page in enumerate(pdf):
             scale = min(LONGEST_SIDE / max(page.get_size()), 4)
-            entry = _save(page.render(scale=scale).to_pil(), out, first + i)
-            lines = _pdf_lines(page)
-            if _usable(lines):
+            picture = page.render(scale=scale).to_pil()
+            entry = _save(picture, out, first + i)
+            lines, hidden = _pdf_lines(page, picture)
+            words = sum(len(l["text"].split()) for l in lines)
+            # If much of the text seems invisible, the positions may be wrong. The picture decides then.
+            if _usable(lines) and hidden < 0.4 * (words + hidden):
                 entry.update(lines=lines, text_from="file")
+            entry["hidden"] = hidden
             pages.append(entry)
         return pages
 
