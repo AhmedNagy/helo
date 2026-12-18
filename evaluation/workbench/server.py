@@ -18,7 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from helo.deadlines import RULES
 from helo.reading.deep import VERSION as DETAIL_VERSION
 from helo.reading.extract import ACTIONS, AMOUNT_KINDS, PROMPT_VERSION, TYPES
-from helo.reading.models import ReaderError, available_readers, check_allowed
+from helo.reading.important import KINDS
+from helo.reading.models import ReaderError, available_readers, check_allowed, default_reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION, STEPS, explanation_languages
 
@@ -86,23 +87,38 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
 
     def reader_of(id: str | None):
         readers, _ = available_readers()
-        reader = next((r for r in readers if r.id == id), None) if id else (readers[0] if readers else None)
+        reader = next((r for r in readers if r.id == id), None) if id else default_reader(readers)
         if not reader:
             raise StoreError("This model is not available right now. See “How it works”.")
         return reader
 
-    def summary(d: Document, reader: str | None) -> dict:
-        label, result = d.label, d.reading(reader)
+    def also_found(d: Document, shown: dict) -> list[dict]:
+        """Dates that another model found in this letter and the shown result does not have. Two readings that differ are never settled silently."""
+        dates = {x["date"] for x in shown["deadlines"]}
+        told = ("arrival_date", "served_date")
+        return [{"action": x["action"], "date": x["date"]} for id, other in d.newest_by_reader().items()
+                if id != shown["reader"]["id"] and not other["error"] and other["pipeline"] == shown["pipeline"] and all(other.get(k) == d.meta.get(k) for k in told)
+                for x in other["deadlines"] if x["date"] and x["date"] not in dates]
+
+    def result_of(d: Document, reader: str | None) -> dict | None:
+        """With "simple", the one result the simple page shows: that of the usual model, if there is one."""
+        return d.shown(usual_reader()) if reader == "simple" else d.reading(reader)
+
+    def summary(d: Document, result: dict | None) -> dict:
+        label = d.label
         locked = d.meta["set"] == "final" and not store.final_opened() and not d.sample
-        state = ("reading" if jobs.busy(d.id) else "locked" if locked else "answers" if not label else "ready" if not result
+        state = ("reading" if jobs.busy(d.id) else "locked" if locked else "answers" if not label and d.meta["set"] != "household" else "ready" if not result
                  else "failed" if result["error"] else "read")
         out = {"id": d.id, "sample": d.sample, "group": group_of(d), "state": state,
-               **{k: d.meta.get(k) for k in ("title", "language", "set", "invented", "redacted", "arrival_date", "served_date", "added")},
+               **{k: d.meta.get(k) for k in ("title", "language", "set", "invented", "redacted", "arrival_date", "served_date", "added", "done", "confirmed")},
                "has_answers": bool(label), "late_answers": bool(label and label.get("written_after_reading"))}
         if result and not locked:
+            points = next((e["important"]["points"] for e in result.get("explanations", {}).values() if "important" in e), [])
+            asked = any(f["kind"] == "request" and f["page"] for f in result.get("facts", []))  # a rule in a contract is no next step
             out["result"] = {
                 "type": result.get("type"), "error": result["error"], "needs_confirmation": result.get("needs_confirmation"),
                 "sender": next((f["value"] for f in result.get("facts", []) if f["kind"] == "sender"), None),
+                "headline": points[0]["text"] if points else None, "asks": next((p["text"] for p in points if p["kind"] == "do"), None) if asked else None,
                 "warnings": sum(f["kind"] == "warning" for f in result.get("facts", [])),
                 "deadlines": [{k: x[k] for k in ("action", "date", "certain", "critical")} for x in result.get("deadlines", [])]}
             if label and not result["error"]:
@@ -116,18 +132,20 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     @app.get("/api/state")
     def state(reader: str | None = None):
         readers, checked = available_readers()
-        chosen = next((r for r in readers if r.id == reader), readers[0] if readers else None)
+        usual = default_reader(readers)
+        chosen = next((r for r in readers if r.id == reader), usual)
         documents = store.documents()
         labels = {d.id: d.label for d in documents}
-        real = [d for d in documents if not d.sample]
+        real = [d for d in documents if not d.sample and d.meta["set"] != "household"]
+        wanted = "simple" if reader == "simple" else chosen.id if chosen else None
         return {
             "demo": demo, "private_folder": str(store.private) if store.private and not demo else None, "private_default": str(private_location()),
             "private_ready": store.private is not None,
             "network": access.url if access else None,
             "safety": {"outside_repository": True, "disk_encrypted": _disk_encrypted(), "in_cloud": _in_cloud(store.private) if store.private else None},
             "readers": [{"id": r.id, "name": r.name, "version": r.version, "local": r.local, "languages": r.languages} for r in readers],
-            "checked": checked, "reader": chosen.id if chosen else None,
-            "documents": [summary(d, chosen.id if chosen else None) for d in documents],
+            "checked": checked, "reader": chosen.id if chosen else None, "default_reader": usual.id if usual else None,
+            "documents": [summary(d, result_of(d, wanted)) for d in documents],
             "jobs": jobs.list(), "final_opened": store.final_opened(),
             "collection": {
                 "total": len(real), "target": TARGET_TOTAL, "labelled": sum(bool(labels[d.id]) for d in real),
@@ -137,7 +155,7 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
                 "languages": {l: {"count": sum(d.meta["language"] == l for d in real), "target": t} for l, t in TARGET_COUNTS.items()},
                 "extra": {k: {"count": sum(bool(labels[d.id] and labels[d.id].get(k)) for d in real), "target": t} for k, t in TARGET_EXTRA.items()},
                 "critical": sum(any(x["critical"] for x in labels[d.id]["deadlines"]) for d in real if labels[d.id]), "critical_target": 40},
-            "words": {"types": TYPES, "actions": ACTIONS, "amount_kinds": AMOUNT_KINDS, "steps": STEPS},
+            "words": {"types": TYPES, "actions": ACTIONS, "amount_kinds": AMOUNT_KINDS, "important": KINDS, "steps": STEPS},
             "targets": {k: {"name": n, "how": h, "target": t} for k, (n, h, t) in TARGETS.items()},
             "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION, "detail": DETAIL_VERSION},
         }
@@ -180,16 +198,18 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     @app.get("/api/documents/{id}")
     def get(id: str, reader: str | None = None):
         d = find(id)
-        out = summary(d, reader)
-        label = d.label
+        result, label = result_of(d, reader), d.label
+        out = summary(d, result)
         try:
             pages = load_pages(d.files, d.pages)
             out["pages"] = [{"number": p.number, "width": p.width, "height": p.height} for p in pages]
         except Exception as e:  # noqa: BLE001 - the page stays usable when a file is broken
             out["pages"], out["page_error"] = [], str(e) if isinstance(e, RuntimeError) else type(e).__name__
         out["label"] = label
-        if out["state"] != "locked" and (result := d.reading(reader)):
+        if out["state"] != "locked" and result:
             out["reading"] = result | {"old": result["pipeline"] != PIPELINE_VERSION or result["prompt"] != PROMPT_VERSION}
+            if reader == "simple" and not result["error"]:
+                out["reading"]["also_found"] = also_found(d, result)
             if label and not result["error"]:
                 out["comparison"] = vars(compare(label, result))
         return out
@@ -285,6 +305,10 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     def home():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/letters")
+    def letters():
+        return FileResponse(STATIC / "letters.html")
+
     app.mount("/", StaticFiles(directory=STATIC))
     return app
 
@@ -315,7 +339,7 @@ def serve(store: Store, port: int, demo: bool, network: bool = False) -> None:
         ("Open", f"http://localhost:{port}"),
         *([("Network", f"{access.url} for other devices in your network"), ("Code", access.code)] if access else []),
         ("Letters", f"{samples} invented" + (", demo: the private folder is not used" if demo else f", {len(documents) - samples} of yours")),
-        ("Models", ", ".join(r.name + ("" if r.local else " (outside service)") for r in readers) or "none available, see “How it works”"),
+        ("Model", usual.name if (usual := default_reader(readers)) else "Helo's model is not available, see “How it works”"),
         ("Version", PIPELINE_VERSION), ("Stop", "Ctrl+C")]:
         console.say(f"{name:9}{value}", stamp=False)
     console.say()

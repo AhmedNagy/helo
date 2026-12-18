@@ -2,9 +2,9 @@
 
 Helo helps families understand their paperwork and act on it in time.
 
-You photograph a letter or upload a document. Helo explains in German, English or Arabic who sent it, what they want and by when, shows you where in the document it found that, and reminds you before the deadline.
+You photograph a letter or upload a document. Helo explains in German, English or Arabic who sent it, what they want and by when, and what else you need to know, shows you where in the document it found that, and reminds you before the deadline.
 
-**Status (15 December 2026): [Phase 1](docs/roadmap.md#phase-1-proof) has started.** It tests whether AI reads real letters reliably enough to build on. The test tool works with invented letters. The real letters still have to be collected, so there is no answer yet.
+**Status (17 December 2026): [Phase 1](docs/roadmap.md#phase-1-proof) has started.** It tests whether AI reads real letters reliably enough to build on. The test tool works with invented letters. The real letters still have to be collected, so there is no answer yet.
 
 ## Try it
 
@@ -14,11 +14,13 @@ You need a Mac with macOS 26 or later, Apple Intelligence turned on, Apple's com
 uv run helo-eval workbench
 ```
 
-Then open [localhost:8321](http://localhost:8321). It starts with 17 invented letters. Everything runs on your Mac: no letter is sent to an outside service. The terminal shows what Helo is doing, step by step, but never what a letter says. Stop it with Ctrl+C.
+Then open [localhost:8321](http://localhost:8321). It starts with 20 invented letters and documents. Everything runs on your Mac: no letter is sent to an outside service. The terminal shows what Helo is doing, step by step, but never what a letter says. Stop it with Ctrl+C.
 
-To use it from a phone or another computer at home, add `--network`. The terminal then shows the address and an access code. Do this only in a network you trust, because the connection is not encrypted.
+For everyday use, open the simple page “My letters” at [localhost:8321/letters.html](http://localhost:8321/letters.html): add a photo or PDF, and see what it is about, what you need to know, and by when to act.
 
-Helo uses the language model built into macOS, and any MLX model you downloaded with the [Unsloth](https://unsloth.ai) app. Choose between them in the workbench. An Unsloth model is slower and needs about 20 GB of memory, but also reads Arabic.
+To use it from a phone or another computer at home, add `--network`. The terminal then shows the address and an access code, and the phone opens the simple page. Do this only in a network you trust, because the connection is not encrypted.
+
+Helo reads every letter with one model, **Qwen4 35B** ([D41](docs/decisions.md)). Download it once with the [Unsloth](https://unsloth.ai) app, as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory, and the app can stay closed. A short letter takes about a minute. If the model is missing, Helo says so and does not quietly use another one. To compare models, choose one in the workbench, or set `HELO_READER` to the name that `uv run helo-eval readers` shows.
 
 ## Where to start
 

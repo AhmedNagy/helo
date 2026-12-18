@@ -152,6 +152,21 @@ def test_unsloth_has_no_network(pretend_unsloth, server):
     assert reader.ask("i", "p", SCHEMA, 100) == {"reached": False}
 
 
+def test_a_model_too_big_for_the_computer_is_named_and_unloaded(pretend_unsloth):
+    """Unsloth loads such a model, then sends its failure as the answer (seen with a dense 31B model in 8 bits on 32 GB)."""
+    reader = pretend_unsloth("print(json.dumps({'text': 'Error: [METAL] Command buffer execution failed: Insufficient Memory'}), flush=True)")
+    with pytest.raises(ReaderError, match="more memory than this computer has"):
+        reader.ask("i", "p", SCHEMA, 100)
+    assert unsloth._process._running is None
+
+
+def test_other_failures_sent_as_answer_are_not_shown(pretend_unsloth):
+    reader = pretend_unsloth("print(json.dumps({'text': 'Error: something about ' + request['prompt']}), flush=True)")
+    with pytest.raises(ReaderError) as e:
+        reader.ask("i", "Frau Beispiel", SCHEMA, 100)
+    assert str(e.value) == "Unsloth could not answer."
+
+
 def test_unsloth_crash_is_reported_without_the_letter(pretend_unsloth):
     reader = pretend_unsloth("raise SystemExit(request['prompt'])")
     with pytest.raises(ReaderError) as e:

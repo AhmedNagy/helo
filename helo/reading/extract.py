@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from .forms import SIGNS
 from .models import Reader, ReaderError
+from .rows import ANSWER, EMPTY_CELL, UNREAD, given
 from .pages import Page, language_of
 from .values import find_amounts, find_dates
 
@@ -25,6 +26,9 @@ TYPES = {
     "payment_reminder": "Payment reminder (Mahnung)",
     "contract": "Contract (Vertrag)",
     "appointment": "Appointment (Termin)",
+    "identity_document": "Identity document or permit (Ausweis, Aufenthaltstitel)",
+    "certificate": "Certificate (Urkunde, Bescheinigung)",
+    "payslip": "Payslip (Entgeltabrechnung)",
     "information": "Information only",
     "other": "Other",
 }
@@ -37,6 +41,7 @@ ACTIONS = {
     "agree": "Agree or not (Zustimmung)",
     "reply": "Reply or send something",
     "appear": "Attend an appointment",
+    "expire": "Valid until, or ends (gültig bis, verfällt)",
     "other": "Other",
 }
 
@@ -49,6 +54,10 @@ Never invent anything: if something is not in the text, use an empty string or a
 # Added only when there are boxes on the page.
 FORM_NOTE = """ This letter is a form. ☒ stands before the words of a ticked box, ☐ before those of an empty box, and ☒? where the tick \
 is unclear. Words after ☐ do not apply: never state them as true."""
+
+ANSWER_NOTE = """ In this form, every answer stands right behind its question. A question with nothing or only – behind it was left empty. [?] means that \
+something is written there that could not be read. An answer that stands alone in a line has lost its question: never guess which one. Put question and \
+answer into one true statement: "Was X paid: nein" becomes "X was not paid", without "nein" behind it. An answer such as "unbekannt" stays unknown."""
 
 SCHEMA = {
     "type": "object",
@@ -63,7 +72,7 @@ SCHEMA = {
                 "kind": {"type": "string", "enum": list(AMOUNT_KINDS), "labels": AMOUNT_KINDS, "description": "payment_due only for money the reader must pay now"},
                 "amount": {"type": "string", "description": "the amount as written"},
                 "source_text": {"type": "string", "description": "the short passage it stands in, copied exactly"}}}},
-        "deadlines": {"type": "array", "maxItems": 6, "description": "every date or period by which the reader must or can do something, and every appointment", "items": {
+        "deadlines": {"type": "array", "maxItems": 6, "description": "every date or period by which the reader must or can do something, every appointment, and every date on which a document, a right or an offer expires", "items": {
             "type": "object", "required": ["action", "when", "source_text"], "properties": {
                 "action": {"type": "string", "enum": list(ACTIONS), "labels": ACTIONS, "description": "what must be done by then"},
                 "when": {"type": "string", "description": "the date or period as written, such as 'bis 15.03.2027' or 'innerhalb eines Monats'"},
@@ -78,6 +87,11 @@ any deadline, due date or time period: that is added separately. The letter is d
 or to a computer.{german_terms}"""
 
 _THE_LETTER_ASKS = {"de": "Der Brief bittet", "en": "The letter asks", "ar": "تطلب الرسالة"}
+
+
+# The shape of the answer is forced, so a quotation mark ends the text at once: 'answered with "ja"' became 'answered with'.
+# Only for requests that write sentences. When the model copies passages, it made it overlook an amount.
+NO_QUOTES = " Never use double quotation marks inside a text: write ja, not \"ja\"."
 
 
 def explain_schema(language: str, long: bool = False) -> dict:
@@ -114,7 +128,7 @@ LANGUAGES = {"de": "German", "en": "English", "ar": "Arabic"}
 
 # Part of every stored result, so results from different prompts are never mixed up.
 PROMPT_VERSION = hashlib.sha256(
-    json.dumps([INSTRUCTIONS, SCHEMA, EXPLAIN_INSTRUCTIONS, NOTES_INSTRUCTIONS, NOTES_SCHEMA,
+    json.dumps([INSTRUCTIONS, SCHEMA, EXPLAIN_INSTRUCTIONS, NO_QUOTES, ANSWER_NOTE, NOTES_INSTRUCTIONS, NOTES_SCHEMA,
                 *(explain_schema(l, long) for l in LANGUAGES for long in (False, True))], sort_keys=True).encode()).hexdigest()[:8]
 
 
@@ -132,8 +146,12 @@ def _parts(pages: list[Page], limit: int) -> list[tuple[str, set[int]]]:
     return [*parts, (current, numbers)] if current.strip() else parts
 
 
+_NUMBERED = re.compile(r"^\[\d+\]\s*")  # the detailed explanation numbers the lines
+
+
 def _form(text: str) -> str:
-    return FORM_NOTE if SIGNS.search(text) else ""
+    answered = [line for line in text.split("\n") if ANSWER.match(_NUMBERED.sub("", line)) or {"yes", "no", "open", "unread"} & set(given(line))]
+    return (FORM_NOTE if SIGNS.search(text) else "") + (ANSWER_NOTE if len(answered) > 1 or UNREAD in text or f": {EMPTY_CELL}" in text else "")
 
 
 def _chunks(pages: list[Page], limit: int) -> list[str]:
@@ -228,16 +246,31 @@ def _once(text: str) -> str:
     return " ".join(dict.fromkeys(s.strip() for s in re.split(r"(?<=[.!?؟])(?<!\d\.)\s+", text.strip()) if s.strip()))
 
 
+_FINISHED = re.compile(r"[.!?؟…:;)\]”“»'’\"]\s*$")
+
+
+def breaks_off(text: str) -> bool:
+    """A sentence that stops halfway, usually right before the answer it wanted to quote."""
+    return len(text.split()) > 3 and not _FINISHED.search(text)
+
+
+def finished(text: str) -> str:
+    """Without a last sentence that breaks off."""
+    return re.sub(r"(?:^|(?<=[.!?؟]))[^.!?؟]*$", "", text).strip() if breaks_off(text) else text
+
+
 def explain(reader: Reader, language: str, facts: str, letter: Material) -> dict:
     name = LANGUAGES[language]
     terms = "" if language == "de" else " Keep important German terms in brackets after the translation."
-    instructions = EXPLAIN_INSTRUCTIONS.format(language=name, german_terms=terms) + _form(letter.text)
+    instructions = EXPLAIN_INSTRUCTIONS.format(language=name, german_terms=terms) + NO_QUOTES + _form(letter.text)
     what = "Notes on every part of the letter" if letter.parts > 1 else "Letter"
     prompt = f"Checked facts:\n{facts}\n\n{what}:\n\"\"\"\n{letter.text}\n\"\"\"\n\nExplain it in {name}."
-    for attempt in (prompt, f"{prompt} Write every sentence in {name}, not in another language."):
+    for attempt in (prompt, f"{prompt} Write every sentence in {name}, not in another language, and finish every sentence."):
         answer = reader.ask(instructions, attempt, explain_schema(language, letter.long), 800 if letter.long else 500)
         answer = {k: _once(str(answer.get(k) or "")) for k in ("summary", "request")}
         # Each part on its own: one part in the right language must not hide the other.
         if all(_clean(part, language) for part in answer.values()):
-            return answer
+            if any(map(breaks_off, answer.values())) and attempt == prompt:
+                continue
+            return {k: finished(v) for k, v in answer.items()}
     raise ReaderError(f"The model did not answer in {name}.")

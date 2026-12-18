@@ -2,6 +2,7 @@
 
 import io
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -274,3 +275,135 @@ def test_the_detailed_explanation_is_written_on_request(web, store, monkeypatch)
     ask(), ask(language="de")
     wait(web)
     assert reading()["detailed"] == {"en": written, "de": {"error": "Too hard."}}  # an error never replaces an explanation
+
+
+# --- The simple page -------------------------------------------------------------------------------
+
+def test_letters_of_the_simple_page_are_read_at_once_and_never_scored(web, store):
+    id = upload(web, set="household").json()["id"]
+    before = web.get("/api/state").json()["collection"]
+    assert before["total"] == 0 and store.get(id).meta["set"] == "household"
+    d = next(x for x in web.get("/api/state?reader=simple").json()["documents"] if x["id"] == id)
+    assert d["state"] == "ready"
+    assert web.post("/api/read", json={"ids": [id], "reader": "pretend"}).status_code == 200
+    wait(web)
+    assert next(x for x in web.get("/api/state?reader=simple").json()["documents"] if x["id"] == id)["state"] == "read"
+    assert web.get("/api/scores?reader=pretend").json()["development"]["scored"] == 0
+
+
+def test_a_confirmed_date_is_kept_beside_the_one_helo_read(web):
+    id = upload(web, set="household").json()["id"]
+    change = lambda body: web.patch(f"/api/documents/{id}", json=body)
+    assert change({"confirmed": {"pay:2027-01-14": "2027-01-12"}, "done": True}).status_code == 200
+    d = web.get(f"/api/documents/{id}").json()
+    assert d["confirmed"] == {"pay:2027-01-14": "2027-01-12"} and d["done"] is True
+    change({"confirmed": {"pay:2027-01-14": None}})
+    assert web.get(f"/api/documents/{id}").json()["confirmed"] == {}
+    for wrong in ({"<b>": "2027-01-12"}, {"pay:2027-01-14": "soon"}, ["pay"]):
+        assert change({"confirmed": wrong}).status_code == 400
+
+
+def test_the_simple_page_is_served_and_needs_the_code_on_other_devices(web, phone):
+    assert "My letters" in web.get("/letters").text and web.get("/letters.js").status_code == 200
+    _, device = phone
+    assert device().get("/letters.html").status_code == 401 and device().get("/letters").status_code == 401
+
+
+def test_the_demo_folder_is_deleted_when_the_program_is_stopped(tmp_path):
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+    code = "import time; from evaluation.cli import demo_folder\nwith demo_folder() as t: print(t, flush=True); time.sleep(30)"
+    run = lambda: subprocess.Popen([sys.executable, "-c", code], cwd=REPOSITORY, env=os.environ | {"TMPDIR": str(tmp_path)}, stdout=subprocess.PIPE, text=True)
+    stopped, killed = run(), run()
+    a, b = Path(stopped.stdout.readline().strip()), Path(killed.stdout.readline().strip())
+    assert a.exists() and b.exists()
+    stopped.send_signal(signal.SIGTERM), stopped.wait(10)
+    assert not a.exists()
+    killed.kill(), killed.wait(10)
+    assert b.exists()
+    third = run()
+    c = Path(third.stdout.readline().strip())
+    assert not b.exists() and c.exists()
+    third.terminate(), third.wait(10)
+
+
+def test_the_usual_model_is_used_unless_another_one_is_named(web, store, monkeypatch):
+    id = upload(web, set="household").json()["id"]
+    assert web.get("/api/state").json()["default_reader"] is None  # missing here, and no weaker model takes its place
+    answer = web.post("/api/read", json={"ids": [id]})
+    assert answer.status_code == 400 and "not available" in answer.json()["detail"]
+    monkeypatch.setenv("HELO_READER", "pretend")
+    assert web.get("/api/state").json()["reader"] == web.get("/api/state").json()["default_reader"] == "pretend"
+    assert web.post("/api/read", json={"ids": [id]}).status_code == 200
+    wait(web)
+    assert store.get(id).reading()["reader"]["id"] == "pretend"
+
+
+def test_the_simple_page_shows_the_usual_model_first(web, store, monkeypatch):
+    monkeypatch.setenv("HELO_READER", "usual")
+    id = upload(web, set="household").json()["id"]
+    d, shown = store.get(id), lambda: web.get(f"/api/documents/{id}?reader=simple").json()["reading"]["reader"]["id"]
+    base = {"error": None, "pipeline": "x", "prompt": "x", "facts": [], "type": "other", "deadlines": []}
+    d.save_reading(base | {"reader": {"id": "other"}})
+    assert shown() == "other"  # better than nothing
+    d.save_reading(base | {"reader": {"id": "usual"}})
+    d.save_reading(base | {"reader": {"id": "other"}})
+    assert shown() == "usual"
+
+
+def test_two_readings_that_differ_are_both_shown(web, store, monkeypatch):
+    monkeypatch.setenv("HELO_READER", "thorough")
+    id = upload(web, set="household").json()["id"]
+    d = store.get(id)
+    base = {"error": None, "pipeline": "x", "prompt": "x", "facts": [], "type": "invoice", "arrival_date": None, "served_date": None}
+    due = lambda day: {"action": "pay", "date": day, "certain": True, "critical": True}
+    d.save_reading(base | {"reader": {"id": "quick"}, "deadlines": [due("2027-01-10"), due("2027-01-20")]})
+    d.save_reading(base | {"reader": {"id": "thorough"}, "deadlines": [due("2027-01-20")]})
+    assert web.get(f"/api/documents/{id}?reader=simple").json()["reading"]["also_found"] == [{"action": "pay", "date": "2027-01-10"}]
+    d.save_reading(base | {"reader": {"id": "thorough"}, "error": "broken", "deadlines": []})  # a failed reading hides nothing
+    assert web.get(f"/api/documents/{id}?reader=simple").json()["reading"]["error"] is None
+    web.patch(f"/api/documents/{id}", json={"arrival_date": "2027-01-02"})  # the old readings did not know this
+    assert web.get(f"/api/documents/{id}?reader=simple").json()["reading"]["also_found"] == []
+
+
+def test_a_request_without_a_date_reaches_the_overview(web, store, monkeypatch):
+    monkeypatch.setenv("HELO_READER", "usual")
+    id = upload(web, set="household").json()["id"]
+    point = lambda kind, text: {"kind": kind, "text": text, "doubts": [], "page": 1, "boxes": [], "source_text": ""}
+    reading = {"error": None, "pipeline": "x", "prompt": "x", "facts": [{"kind": "request", "page": 1}], "type": "information", "deadlines": [], "reader": {"id": "usual"}}
+    def shown(*points):
+        store.get(id).save_reading(reading | {"explanations": {"en": {"important": {"points": list(points), "left_out": []}}}})
+        d = next(x for x in web.get("/api/state?reader=simple").json()["documents"] if x["id"] == id)
+        return d["result"]["headline"], d["result"]["asks"]
+    assert shown(point("danger", "It can burn."), point("do", "Stop using it.")) == ("It can burn.", "Stop using it.")
+    assert shown(point("danger", "A probation period applies.")) == ("A probation period applies.", None)
+    assert shown() == (None, None)
+    reading["facts"] = []
+    assert shown(point("do", "A second job needs consent.")) == ("A second job needs consent.", None)
+
+
+def test_a_request_that_stands_nowhere_in_the_letter_is_marked(tmp_path, monkeypatch):
+    from helo.reading import pipeline
+    from helo.reading.explain import UNBACKED
+
+    class Contract(Reader):
+        def ask(self, instructions, prompt, schema, max_tokens):
+            if "summary" in schema["properties"]:
+                return {"summary": "The company sends a contract.", "request": "The letter asks the reader to sign the contract."}
+            return {"type": "contract", "sender": "Beispiel Handel GmbH", "recipient": "", "printed_date": "04.12.2026", "amounts": [], "deadlines": [], "request": REQUEST[0]}
+
+    def problems(*lines):
+        page = Page(1, "p", 60, 80, [{"text": t, "confidence": 1.0, "box": [0.1, i / 10, 0.5, 0.05]} for i, t in enumerate(["Beispiel Handel GmbH", "04.12.2026", "Arbeitsvertrag", *lines])], "file")
+        monkeypatch.setattr(pipeline, "load_pages", lambda files, folder: [page])
+        out = pipeline.read_document([], tmp_path, Contract("c", "C", "1", True, 5000), arrived=None, served=None, invented=True, redacted=False)
+        assert out["error"] is None
+        return out["explanations"]["en"]["problems"]
+
+    REQUEST = [""]
+    assert UNBACKED in problems("Das Arbeitsverhältnis beginnt am 01.02.2027.")
+    assert UNBACKED in problems("Sie können bis zum 31.12.2026 kündigen.")  # possible, not asked
+    REQUEST[0] = "Bitte unterschreiben Sie den Vertrag."
+    assert UNBACKED not in problems("Bitte unterschreiben Sie den Vertrag.")

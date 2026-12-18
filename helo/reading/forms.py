@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .rows import in_order, under_headings
+
 TICKED, EMPTY, UNCLEAR = "☒", "☐", "☒?"
 SIGNS = re.compile(r"☒\?|☒|☐")
 
@@ -116,7 +118,10 @@ def find_boxes(picture) -> list[dict]:
         filled = share((x1 + inset, y1 + inset, x2 - inset, y2 - inset))
         # A box blackened all over can be a correction: "not this one".
         state = EMPTY if filled < 0.03 else UNCLEAR if filled < 0.09 or filled > 0.8 else TICKED
-        out.append({"box": [x1 / width, y1 / height, (x2 - x1) / width, (y2 - y1) / height], "sign": state})
+        # A letter such as "O" or "D" has no ink in at least one corner.
+        c = max(3, side // 7)
+        corners = all(ink.crop(a).histogram()[255] for a in ((x1, y1, x1 + c, y1 + c), (x2 - c, y1, x2, y1 + c), (x1, y2 - c, x1 + c, y2), (x2 - c, y2 - c, x2, y2)))
+        out.append({"box": [x1 / width, y1 / height, (x2 - x1) / width, (y2 - y1) / height], "sign": state, "corners": corners})
     return out
 
 
@@ -148,15 +153,40 @@ def put_back(lines: list[dict], signs: list[dict], filled: list[dict], recognise
     """
     lines = [dict(l) for l in lines]
     kept = []
-    for sign in signs:
+
+    def covering(sign: dict) -> list[dict]:
+        """Words that the sign stands in: usually a letter that looks like a frame."""
         x, y = _middle(sign["box"])
-        if any(w["box"][0] - 0.001 < x < w["box"][0] + w["box"][2] and w["box"][1] < y < w["box"][1] + w["box"][3]
-               and sum(c.isalnum() for c in w["text"]) > 1 and w["box"][2] > 1.3 * sign["box"][2] for w in [*filled, *(w for l in lines for w in l.get("words", []))]):
-            continue  # a letter of a word that looks like a frame
+        return [w for w in [*filled, *(w for l in lines for w in l.get("words", []))]
+                if w["box"][0] - 0.001 < x < w["box"][0] + w["box"][2] and w["box"][1] < y < w["box"][1] + w["box"][3]
+                and sum(c.isalnum() for c in w["text"]) > 1 and w["box"][2] > 1.3 * sign["box"][2]]
+
+    def letter(sign: dict) -> bool:
+        """A letter or digit stands where the sign is: it is that letter, or a field with an entry such as a tax class."""
         inside = [w for l in lines for w in l.get("words", []) if _inside(w, sign["box"])]
-        ticks = _MISREAD if recognised and not any(_spaced(l["words"], w) for l in lines for w in inside if w in l.get("words", [])) else _TICKS
-        if any(w["text"].isalnum() and w["text"].lower() not in ticks for w in inside):
-            continue  # a field with a letter or number in it, such as a tax class
+        spaced = any(_spaced(l["words"], w) for l in lines for w in inside if w in l.get("words", []))
+        if sign["sign"] == EMPTY and recognised and not spaced and inside and all(len(w["text"]) == 1 for w in inside):
+            return False  # nothing stands in it, so the letter is the frame itself
+        ticks = _MISREAD if recognised and not spaced else _TICKS
+        return any(w["text"].isalnum() and w["text"].lower() not in ticks for w in inside)
+
+    clear = [s["box"] for s in signs if not covering(s) and not letter(s)]
+
+    def joined(sign: dict) -> bool:
+        """Text recognition took a box and the word beside it for one word. The choices of a form stand in a row
+        or below each other and their boxes have one size. A letter in a heading has no such neighbour."""
+        (x, y), (_, _, w, h) = _middle(sign["box"]), sign["box"]
+        for b in clear if recognised and sign.get("corners") else []:
+            bx, by = _middle(b)
+            alike = abs(b[2] - w) <= 0.12 * w and abs(b[3] - h) <= 0.12 * h
+            if alike and (abs(by - y) < 0.6 * h or (abs(bx - x) < 0.6 * w and abs(by - y) < 6 * h)):
+                return True
+        return False
+
+    for sign in signs:
+        if (covering(sign) and not joined(sign)) or letter(sign):
+            continue
+        inside = [w for l in lines for w in l.get("words", []) if _inside(w, sign["box"])]
         for l in lines:
             if any(w in inside for w in l.get("words", [])):
                 l["words"], l["changed"] = [w for w in l["words"] if w not in inside], True
@@ -183,7 +213,8 @@ def put_back(lines: list[dict], signs: list[dict], filled: list[dict], recognise
             lines.insert(at, {"confidence": 1.0, "box": item["box"], "words": [item], "changed": True})
 
     out = []
-    for l in _same_row(lines):
+    lines = under_headings(_same_row(lines))
+    for l in lines if recognised else in_order(lines):
         words, changed = l.pop("words", []), l.pop("changed", False)
         if changed:
             if not words:
@@ -219,6 +250,8 @@ def _signs_first(words: list[dict]) -> str:
     """ "Ja ☒ Nein ☐" becomes "☒ Ja ☐ Nein", so that every sign stands before its own words."""
     if len(words) < 2 or not words[-1].get("sign") or words[0].get("sign"):
         return " ".join(w["text"] for w in words)
+    if any(a.get("sign") and b.get("sign") for a, b in zip(words, words[1:])):
+        return " ".join(w["text"] for w in words)  # the words between two signs were not recognised, so it is open what belongs where
     out, group = [], []
     for w in words:
         if not w.get("sign"):

@@ -3,6 +3,7 @@
 The model says for every point on which lines it rests, so that each one can be checked and
 shown in the letter. Afterwards code looks for amounts, dates and ticked answers that the
 explanation left out, and lists them. A gap must be visible, because nobody looks for it.
+Last, it looks up what such a letter normally answers (questions.py).
 """
 
 from __future__ import annotations
@@ -13,14 +14,16 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime
 
-from .explain import _ADVICE, _NOTHING_DUE, deadline_sentences
-from .extract import LANGUAGES, _clean, _form, _once
+from .explain import _ADVICE, _MONTHS, _NOTHING_DUE, deadline_sentences
+from .extract import LANGUAGES, NO_QUOTES, _clean, _form, _once, breaks_off, finished
 from .forms import EMPTY, TICKED, choices
 from .models import Reader, ReaderError
 from .pages import Page
+from .questions import find_answers, kind_of
+from .rows import ANSWER, given
 from .values import find_amounts, find_dates, money_role, western
 
-VERSION = "1"  # raise when the instructions or checks change
+VERSION = "4"  # raise when the instructions or checks change
 
 INSTRUCTIONS = """You explain one part of a letter or form to a family in {language}, in full detail. The family cannot read the original, \
 so go through it from top to bottom and leave nothing out: who is involved, what happened and why, every question of a form with its answer, \
@@ -33,7 +36,7 @@ or to a computer.{german_terms}"""
 
 SCHEMA = {
     "type": "object", "required": ["sections"], "properties": {"sections": {
-        "type": "array", "maxItems": 8, "description": "the topics of this part, in the order of the letter", "items": {
+        "type": "array", "maxItems": 12, "description": "the topics of this part, in the order of the letter. Several questions of a form make one topic", "items": {
             "type": "object", "required": ["title", "points"], "properties": {
                 "title": {"type": "string", "description": "two to five words that name the topic"},
                 "points": {"type": "array", "maxItems": 14, "items": {
@@ -48,11 +51,34 @@ notes say. Do not give advice. Do not say by when something must be done: that i
 OVERVIEW_SCHEMA = {"type": "object", "required": ["overview"], "properties": {
     "overview": {"type": "string", "description": "four to six sentences that belong together"}}}
 
-_NOT = re.compile(r"\bnot?\b|n't\b|\bnone\b|without|untick|empty|nicht|kein|ohne|\bleer|لم |لا |ليس|غير|بدون", re.I)
+_NOT = re.compile(r"\bnot?\b|n't\b|\bnone\b|\bneither\b|\bnothing\b|without|untick|empty|nicht|kein|ohne|\bleer|لم |لا |ليس|غير|بدون", re.I)
 _ENGLISH_WORDS = re.compile(r"\b(?:located|residing|the|and|is|of|which|with|from|this)\b")
 _NUMBER = re.compile(r"\d[\d.,'٬٫]*\d|\d")
 
 
+_SAYS_NO = re.compile(r"(?:answer(?: given)?(?: is|:)|marked(?: as)?|:)\s*[\"'“„]?(?:no|nein|لا)\b", re.I)
+_UNKNOWN = re.compile(r"unknown|not known|unclear|unbekannt|nicht bekannt|does not know|no information|keine angabe|not (?:stated|specified|clear)|غير معروف|غير معلوم|مجهول", re.I)
+
+
+def _against_the_form(text: str, lines: list[str]) -> str | None:
+    """Compares a sentence with the answers in the lines it rests on. A wrong yes or no is worse than none."""
+    answers = [a for line in lines for a in given(line)]
+    if "unread" in answers:
+        return "Something is written here that Helo could not read."
+    said = [a for a in answers if a != "empty"]
+    if "open" in said and not _UNKNOWN.search(text):
+        return "The form says here that this is not known. Please compare."
+    if said and all(a == "no" for a in said) and not _NOT.search(text):
+        return "The form answers “no” here. Please compare."
+    denied = (all(given(line) and set(given(line)) == {"yes"} and not _NOT.search(line) for line in lines)
+              and re.search(r"\b(?:not|no|nicht|kein\w*)\b", text, re.I) and len(re.findall(r"[.!?](?:\s|$)", text)) < 2)  # one sentence about this answer alone
+    if said and all(a == "yes" for a in said) and (_SAYS_NO.search(text) or denied):
+        return "The form answers “yes” here. Please compare."
+    return None
+
+
+BREAKS_OFF = "This sentence is not complete. Please look in the letter."
+MOST_AGAIN = 6
 _LINE_NUMBER = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\]")
 
 
@@ -60,14 +86,43 @@ def _plain(text: str) -> str:
     return "".join(c for c in text.lower() if c.isalnum())
 
 
-def _written(text: str, language: str) -> str:
-    """Clean text. 1.860,00 reads as seven and a half in English, so German numbers are written the English way."""
+_NUMBER_DATE = re.compile(r"(?<![\d.])(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?!\d)")
+_DAY_DOT = re.compile(rf"\b(\d{{1,2}})\.\s(?=(?:{'|'.join(_MONTHS['en'])})\b)")
+
+
+def _long(m: re.Match) -> str:
+    try:
+        date(int(m[3]), int(m[2]), int(m[1]))
+    except ValueError:
+        return m[0]
+    return f"{int(m[1])} {_MONTHS['en'][int(m[2]) - 1]} {m[3]}"
+
+
+def written(text: str, language: str) -> str:
+    """Clean text. English readers take 1.860,00 for almost two and 01.08.2031 for 8 January, so both are written the English way."""
     text = " ".join(_LINE_NUMBER.sub("", text).split())
+    if language == "en":
+        text = _DAY_DOT.sub(r"\1 ", _NUMBER_DATE.sub(_long, text))
     return re.sub(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})(?![\d.,]*\d)", lambda m: f"{m[1].replace('.', ',')}.{m[2]}", text) if language == "en" else text
 
 
 def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+", western(text)))
+
+
+_ECHO = re.compile(r"\s*:\s*(?:(?P<yes>ja|yes)|nein|no)(?:\s*\((?:ja|yes|nein|no)\))?(?=[.;]|$)", re.I)
+_ASKING = re.compile(r"\b(?:whether|asks?|question|ob|fragt|frage)\b|\bif\b", re.I)
+
+
+def without_echo(text: str) -> str:
+    """ "It was not extended: nein." says the opposite of itself to a quick reader. The sentence is enough."""
+    out = []
+    for sentence in re.split(r"(?<=[.;])\s+", text):
+        m = _ECHO.search(sentence)
+        if m and not _ASKING.search(sentence) and bool(_NOT.search(sentence[: m.start()])) != bool(m["yes"]):
+            sentence = sentence[: m.start()] + sentence[m.end():]
+        out.append(sentence)
+    return " ".join(out)
 
 
 def _unknown(text: str, language: str, place: str, letter: str = "") -> bool:
@@ -88,6 +143,7 @@ class _Letter:
         self.lines = [(p.number, l) for p in pages for l in p.lines]
         self.text = "\n".join(l["text"] for _, l in self.lines)
         seen = Counter(l["text"].strip() for _, l in self.lines)
+        self.loose = {n for n, l in self.lines if ANSWER.match(l["text"])}  # pages with an answer that has lost its question
         self.repeated = {t for t, n in seen.items() if n > 2 and len(pages) > 2}  # headers and footers
 
     def parts(self, limit: int) -> list[tuple[int, int]]:
@@ -112,10 +168,10 @@ class _Letter:
 
 def _point(letter: _Letter, raw: dict, part: tuple[int, int], language: str, open_dates: set[date]) -> dict:
     """A point without text is refused. Its lines are listed as not explained."""
-    text = _written(str(raw.get("text") or ""), language)
+    text = without_echo(written(str(raw.get("text") or ""), language))
     lines = raw.get("lines") if isinstance(raw.get("lines"), list) else []
     at = sorted({n - 1 for n in lines if isinstance(n, int) and part[0] <= n - 1 < part[1]})
-    if not text or _ADVICE.search(text) or _NOTHING_DUE.search(text) or (at and _plain(text) in _plain(letter.near(at, 0))):
+    if not text or _ADVICE.search(text) or _NOTHING_DUE.search(text) or (at and _plain(_LINE_NUMBER.sub("", str(raw["text"]))) in _plain(letter.near(at, 0))):
         return {"text": "", "lines": at}  # advice, an all-clear, or a copied line that explains nothing
     doubts = []
     if not at:
@@ -127,13 +183,20 @@ def _point(letter: _Letter, raw: dict, part: tuple[int, int], language: str, ope
         doubts.append("The box in this line is not ticked, so this may not apply.")
     if any(sign not in (EMPTY, TICKED) for sign, _ in signs):
         doubts.append("Helo cannot tell whether a box in this line is ticked.")
+    if breaks_off(text):
+        doubts.append(BREAKS_OFF)
+    against = _against_the_form(text, [letter.lines[i][1]["text"] for i in at])
+    if against:
+        doubts.append(against)
+    elif at and letter.lines[at[0]][0] in letter.loose and any(given(letter.lines[i][1]["text"]) == ["empty"] for i in at):
+        doubts.append("Helo found answers on this page without knowing their question. One may belong here.")
     if open_dates & {d.date for d in find_dates(text, language)}:
         doubts.append("This date is uncertain, see the deadlines.")
     return {"text": text, "doubts": doubts, "lines": at} | letter.place(at)
 
 
 def _missed(letter: _Letter, points: list[dict], refused: set[int], language: str, own: str) -> list[dict]:
-    """Lines with an amount, a date or a ticked answer that no point mentions, and those whose point was refused."""
+    """Lines with an amount, a date or an answer that no point mentions, and those whose point was refused."""
     told = " \n".join(p["text"] for p in points)
     cited = {i for p in points for i in p["lines"]}
     amounts, dates = set(find_amounts(told)), {d.date for d in find_dates(told, language)}
@@ -145,7 +208,8 @@ def _missed(letter: _Letter, points: list[dict], refused: set[int], language: st
         money = any(a not in amounts and money_role(text, a) == "money" for a in find_amounts(text))
         day = any(d.date not in dates for d in find_dates(text, own))
         tick = i not in cited and any(sign != EMPTY for sign, *_ in choices(text))
-        if money or day or tick or (i in refused and i not in cited):
+        answer = i not in cited and (bool(ANSWER.match(text)) or bool({"yes", "no", "open", "unread"} & set(given(text))))
+        if money or day or tick or answer or (i in refused and i not in cited):
             seen.add(text)
             out.append({"text": text, "page": number, "boxes": [line["box"]]})
     return out
@@ -164,15 +228,15 @@ def explain_in_detail(reader: Reader, pages: list[Page], checked: dict, language
     open_dates = {date.fromisoformat(d["date"]) for d in checked["deadlines"] if d["date"] and not d["certain"]}
     known = "; ".join(f"{f['kind']}: {f['value']}" for f in checked["facts"] if f["certain"] and f["value"] and f["kind"] in ("sender", "recipient"))
     parts = letter.parts(1_200 if small else 3_500)
-    sections, left_out, refused = [], [], set()
-    for n, part in enumerate(parts, 1):
+    sections, left_out, refused, again = [], [], set(), 0
+    for n, part in enumerate(parts, 1):  # `parts` grows while it runs, see below
         progress(f"part {n} of {len(parts)}" if len(parts) > 1 else "the whole letter")
         text = letter.numbered(*part)
         prompt = f"About the letter: {known}\n\nPart {n} of {len(parts)}:\n\"\"\"\n{text}\n\"\"\"\n\nExplain every point in {name}."
         found, least = [], None
-        for attempt in (prompt, f"{prompt} Write every sentence in {name}, not in another language."):
+        for attempt in (prompt, f"{prompt} Write every sentence in {name}, not in another language, and finish every sentence."):
             try:
-                answer = reader.ask(INSTRUCTIONS.format(language=name, german_terms=terms) + _form(text), attempt, SCHEMA, 900 if small else 1_800)
+                answer = reader.ask(INSTRUCTIONS.format(language=name, german_terms=terms) + NO_QUOTES + _form(text), attempt, SCHEMA, 900 if small else 1_800)
             except ReaderError:
                 continue
             raw = [s for s in answer.get("sections") or [] if isinstance(s, dict)] if isinstance(answer.get("sections"), list) else []
@@ -181,6 +245,7 @@ def explain_in_detail(reader: Reader, pages: list[Page], checked: dict, language
                 points = [p for x in s.get("points") or [] if isinstance(x, dict) and (p := _point(letter, x, part, language, open_dates))]
                 empty |= {i for p in points if not p["text"] for i in p["lines"]}
                 good = [p for p in points if p["text"]]
+                foreign += sum(BREAKS_OFF in p["doubts"] for p in good)
                 for p in good:
                     if not _clean(p["text"], language) or (language == "ar" and _ENGLISH_WORDS.search(p["text"])):
                         foreign += 1
@@ -194,6 +259,12 @@ def explain_in_detail(reader: Reader, pages: list[Page], checked: dict, language
                 break
         if found:
             refused |= skipped
+            # A model sometimes stops halfway through a long form, without a word. Go on where it stopped.
+            last = max((i for s in found for p in s["points"] for i in p["lines"]), default=part[1])
+            rest = [i for i in range(last + 1, part[1]) if i not in skipped and letter.lines[i][1]["text"].strip() not in letter.repeated]
+            if again < MOST_AGAIN and (sum(len(letter.lines[i][1]["text"]) for i in rest) > 200 or any({"yes", "no", "open"} & set(given(letter.lines[i][1]["text"])) for i in rest)):
+                parts.insert(n, (last + 1, part[1]))
+                again += 1
         else:
             left_out += [p for p in sorted({letter.lines[i][0] for i in range(*part)}) if p not in left_out]
         for s in found:  # a topic that goes on in the next part
@@ -219,15 +290,25 @@ def explain_in_detail(reader: Reader, pages: list[Page], checked: dict, language
             notes.append(f"- {p['text']}")
     overview, problems = "", []
     try:
-        answer = reader.ask(OVERVIEW_INSTRUCTIONS.format(language=name, german_terms=terms), "Notes:\n" + "\n".join(notes) + f"\n\nWrite in {name}.", OVERVIEW_SCHEMA, 500)
-        overview = _once(_written(str(answer.get("overview") or ""), language))
+        answer = reader.ask(OVERVIEW_INSTRUCTIONS.format(language=name, german_terms=terms) + NO_QUOTES, "Notes:\n" + "\n".join(notes) + f"\n\nWrite in {name}.", OVERVIEW_SCHEMA, 500)
+        overview = finished(_once(written(str(answer.get("overview") or ""), language)))
     except ReaderError:
         pass
     if overview and (not _clean(overview, language) or _ADVICE.search(overview) or _NOTHING_DUE.search(overview)):
         overview = ""
     if overview and _unknown(overview, language, letter.text):
         problems.append("The overview names a number or date that is not in the letter.")
+
+    progress("what such a letter normally answers")
+    own = checked.get("language") or "de"
+    kind = kind_of(next((f["value"] for f in checked["facts"] if f["kind"] == "type"), None), [l["text"] for _, l in letter.lines])
+    points = [p for s in sections for p in s["points"]]  # without the repeated ones
+    lines = [(i, l["text"]) for i, (_, l) in enumerate(letter.lines) if l["text"].strip() not in letter.repeated]
+    answers = []
+    for a in find_answers(reader, kind, points, lines, language, own):
+        at = a.pop("lines")
+        answers.append(a | ({"quotes": [letter.place([i]) for i in at]} if at else {}))
     return {"version": VERSION, "written_at": datetime.now().isoformat(timespec="seconds"), "seconds": round(time.monotonic() - begun, 1),
             "overview": overview, "problems": problems, "deadlines": deadline_sentences(checked["deadlines"], language),
             "sections": [{"title": s["title"], "points": [{k: v for k, v in p.items() if k != "lines"} for p in s["points"]]} for s in sections],
-            "missed": _missed(letter, points, refused, language, checked.get("language") or "de"), "left_out": left_out, "parts": len(parts)}
+            "kind": kind.name, "questions": answers, "missed": _missed(letter, points, refused, language, own), "left_out": left_out, "parts": len(parts)}

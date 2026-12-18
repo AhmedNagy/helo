@@ -11,6 +11,7 @@ import atexit
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,7 @@ from pathlib import Path
 WORKER = Path(__file__).with_name("worker.py")
 CONTEXT = 16_384  # tokens; a letter of eight pages fits
 LOAD_SECONDS, ANSWER_SECONDS, IDLE_SECONDS = 600, 600, 600
+TOO_BIG = "This model needs more memory than this computer has. Choose a smaller model."
 
 # Everything else stays allowed, because the model needs the graphics processor and its own files.
 NO_NETWORK = ("(version 1)(allow default)(deny network-outbound (remote ip))"
@@ -135,7 +137,13 @@ class _Process:
                 self.stop()
                 raise UnslothError("Unsloth stopped unexpectedly.") from None
             try:
-                return self._receive(ANSWER_SECONDS, "The model took too long to answer.")["text"]
+                text = self._receive(ANSWER_SECONDS, "The model took too long to answer.")["text"]
+                if text.startswith("Error:"):  # Unsloth reports some failures as the answer. Its wording is not shown.
+                    if re.search(r"insufficient memory|out ?of ?memory", text, re.I):
+                        self.stop()  # it cannot answer anything, and holds memory others need
+                        raise UnslothError(TOO_BIG)
+                    raise UnslothError("Unsloth could not answer.")
+                return text
             finally:
                 self._idle = threading.Timer(IDLE_SECONDS, self.stop)
                 self._idle.daemon = True

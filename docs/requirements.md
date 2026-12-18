@@ -17,26 +17,32 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 ## Understanding
 
 - **R6** Helo shows the sender, the type of document, what it asks for, amounts, dates, and who in the household it concerns.
+- **R34** It says what the reader really needs to know, also when there is no deadline: what to do or stop doing, dangers, money, changes, what is granted or refused, conditions, and until when something is valid. Each point can be shown in the document. The list is never presented as complete. Owner's request of 17 December 2026, in the workbench and on the simple page since the same day.
+- **R35** It also accepts documents that are no letters, such as identity cards, permits, certificates and payslips. If a document is valid until a date, Helo shows that date as such, not as something to do.
 - **R7** It explains this in the user's chosen language, keeping important German terms beside the translation.
 - **R8** Every date, amount and request links to the place in the document it came from.
 - **R9** Uncertain details are marked as uncertain, not presented as fact.
 - **R10** Suspicious signs are pointed out, such as an unknown sender or bank details that differ from earlier letters. Helo does not declare a letter genuine or fake.
 - **R11** Court papers, evictions, residence decisions and similar letters show a "get help from a person" message.
 - **R30** The user can choose between a brief and a deep explanation. The deep one goes through the whole document: what is happening, each question of a form with its answer, all payments, periods and people. What could not be read is listed, so that nothing is left out silently. Owner's request of 16 December 2026, for long forms. In the workbench since the same day.
+- **R38** Every answer in a form is explained together with its question. A wrong or swapped answer is worse than a missing one, so an answer Helo cannot read or assign is shown as such. Owner's request of 17 December 2026.
+- **R31** The detailed explanation shows what such a letter normally answers, and which of these answers Helo did not find. A missing answer is described as "not found by Helo", never as a mistake in the letter. In the workbench since 17 December 2026.
 
 ## Deadlines and reminders
 
 - **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
-- **R13** The user confirms every critical deadline. Until then it is shown as unconfirmed, but reminders are still sent.
+- **R13** The user confirms every critical deadline. (On the simple page since 17 December 2026, without reminders.) Until then it is shown as unconfirmed, but reminders are still sent.
 - **R14** If two dates are possible, the earlier one is used and the reason is shown.
 - **R15** Reminders are sent well before the deadline and again shortly before it, until the user marks it done.
 - **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure.
+- **R36** Dates more than four months away stay reachable but do not stand among the next things to do. A card that is valid for years must not bury next month's bill.
 - **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently.
 
 ## Finding and asking
 
 - **R18** The user can search documents by text, sender, type and date.
 - **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found.
+- **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list.
 - **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.
 
 ## Control
@@ -48,6 +54,8 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 ## Quality
 
+- **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026.
+- **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
 - **R25** The interface works in German, English and Arabic, including right-to-left layout.
 - **R26** It is usable on a phone browser.
 - **R27** Text has sufficient contrast and works with screen readers.

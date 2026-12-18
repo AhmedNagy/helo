@@ -8,11 +8,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows: one program at a time
+    fcntl = None
+
 from . import mac
 from .forms import put_back
+from .rows import ANSWER, UNREAD, empty_cells, gaps, join_rows
 
 # First bytes of the file types Helo accepts. The name of a file proves nothing.
 _SIGNATURES = [
@@ -47,35 +56,96 @@ class Page:
         return "\n".join(l["text"] for l in self.lines)
 
 
+INDEX = "pages-8.json"  # raise when pages are read differently
+MOST_GAPS = 15  # on a page
+_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+
+
+@contextmanager
+def _alone(folder: Path):
+    """One at a time for each letter, also across programs. Opening a letter and reading it can start at the same moment:
+    text recognition then ran on a half-written picture, and a line with a deadline went missing without a word."""
+    with _locks[str(folder)], (folder / ".lock").open("w") as file:
+        if fcntl:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
 def load_pages(files: list[Path], folder: Path) -> list[Page]:
     """Render and read all files in order. The result is kept in `folder` and reused."""
-    index = folder / "pages-3.json"  # raise when pages are read differently
-    if index.exists():
-        return [Page(**p) for p in json.loads(index.read_text())]
     folder.mkdir(parents=True, exist_ok=True)
+    with _alone(folder):
+        index = folder / INDEX
+        if not index.exists():
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                pages = _read_pages(files, Path(tmp))
+                (Path(tmp) / INDEX).write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
+                for p in pages:
+                    (Path(tmp) / p.image).replace(folder / p.image)
+                (Path(tmp) / INDEX).replace(index)  # last, so it only exists when everything else is complete
+        return [Page(**p) for p in json.loads(index.read_text())]
+
+
+def _read_pages(files: list[Path], folder: Path) -> list[Page]:
     pages: list[Page] = []
     found: list[tuple[list, list]] = []  # ticked boxes and filled-in words of each page
-    with tempfile.TemporaryDirectory() as tmp:
-        for source in files:
-            if source.suffix.lower() == ".heic":
-                source = _from_heic(source, Path(tmp))
-            try:
-                done = subprocess.run(
-                    [sys.executable, "-m", "helo.reading.render", str(source), str(folder), str(len(pages) + 1)],
-                    capture_output=True, text=True, timeout=180, start_new_session=True)
-            except subprocess.TimeoutExpired:
-                raise UnreadableFile("Opening the file took too long.") from None
-            if done.returncode:
-                raise UnreadableFile(f"The file could not be opened: {done.stderr.strip()[-200:] or 'unknown reason'}")
-            for p in json.loads(done.stdout):
-                found.append((p.pop("signs"), p.pop("filled")))
-                pages.append(Page(**p))
+    for source in files:
+        if source.suffix.lower() == ".heic":
+            source = _from_heic(source, folder)
+        try:
+            done = subprocess.run(
+                [sys.executable, "-m", "helo.reading.render", str(source), str(folder), str(len(pages) + 1)],
+                capture_output=True, text=True, timeout=180, start_new_session=True)
+        except subprocess.TimeoutExpired:
+            raise UnreadableFile("Opening the file took too long.") from None
+        if done.returncode:
+            raise UnreadableFile(f"The file could not be opened: {done.stderr.strip()[-200:] or 'unknown reason'}")
+        for p in json.loads(done.stdout):
+            found.append((p.pop("signs"), p.pop("filled")))
+            pages.append(Page(**p))
     for page, (signs, filled) in zip(pages, found):
         if page.text_from == "image":
             page.lines = mac.run("ocr", str(folder / page.image))["lines"]
-        page.lines = join_amounts(put_back(page.lines, signs, filled, page.text_from == "image"))
-    index.write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
+        rows = join_rows(page.lines)
+        if page.text_from == "image":
+            rows = _read_again(rows, signs, folder, page.image)
+        else:
+            rows = empty_cells(rows)
+        page.lines = join_amounts(put_back(rows, signs, filled, page.text_from == "image"))
     return pages
+
+
+def _one_reading(found: list[dict]) -> str:
+    """What stands at the height of the question. The cut-out can catch the tip of the next line, and one word can be reported twice."""
+    kept: list[dict] = []
+    for l in sorted((l for l in found if l["confidence"] >= 0.3 and abs(l["box"][1] + l["box"][3] / 2 - 0.5) < 0.036 and any(c.isalnum() for c in l["text"])),
+                    key=lambda l: (not ANSWER.match(l["text"]), -l["confidence"])):
+        x, _, w, _ = l["box"]
+        if not any(x < k["box"][0] + k["box"][2] and k["box"][0] < x + w for k in kept):
+            kept.append(l)
+    return " ".join(l["text"].lower() if ANSWER.match(l["text"]) else l["text"] for l in sorted(kept, key=lambda l: l["box"][0]))
+
+
+def _read_again(lines: list[dict], signs: list[dict], folder: Path, name: str) -> list[dict]:
+    """Read what stands behind a question once more, enlarged, if text recognition saw nothing there."""
+    from PIL import Image
+
+    with Image.open(folder / name) as picture:
+        for line, (x1, y1, x2, y2) in gaps(lines, signs, picture)[:MOST_GAPS]:
+            cut = folder / "gap.png"
+            part = picture.crop((x1, y1, x2, y2)).convert("RGB")
+            part = part.resize((part.width * 3, part.height * 3), Image.Resampling.LANCZOS)
+            around = 3 * part.height  # a single word is only recognised with much empty paper around it
+            sheet = Image.new("RGB", (part.width + 2 * around, part.height + 2 * around), part.getpixel((2, 2)))
+            sheet.paste(part, (around, around))
+            sheet.save(cut)
+            found = mac.run("ocr", str(cut))["lines"]
+            cut.unlink()
+            text = _one_reading(found)
+            edge, tall = (y2 - y1) / 4, (y2 - y1) / picture.height / 2
+            box = [(x1 + edge) / picture.width, (y1 + edge) / picture.height, (x2 - x1 - 2 * edge) / picture.width, tall]
+            line["words"], line["changed"] = [*line["words"], {"text": text or UNREAD, "box": box}], True
+    return lines
 
 
 _ONLY_NUMBERS = re.compile(r"^[-+\d٠-٩.,٫٬%\s]*\d[\d٠-٩.,٫٬%\s-]*(?:€|EUR|Euro|CHF|USD|\$|£|يورو|ريال|جنيه|درهم|دولار|ر\.?\s?س\.?|ج\.?\s?م\.?|د\.?\s?إ\.?)?$|^[€£$]\s?[\d.,]+$"

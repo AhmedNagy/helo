@@ -177,3 +177,14 @@ def test_the_rule_and_an_unnamed_action_on_the_same_day_are_one_deadline():
     # A different day is never swallowed.
     found = deadlines_for_letter("rent_increase", Dates(arrived=date(2026, 12, 9)), [Stated("other", date=date(2027, 1, 15))])
     assert len(found) == 2
+
+
+def test_a_tax_notice_that_never_mentions_an_objection_is_uncertain():
+    """AO § 356: the month only starts if the notice explains the right to object. The date stays, as the earliest possible one."""
+    [d] = deadlines_for_letter("tax_notice", TAX, [])
+    assert d.outcome.date == run("tax_notice_objection", printed=TAX.printed, posted=TAX.posted, arrived=TAX.arrived).date
+    assert not d.outcome.certain and "Rechtsbehelfsbelehrung" in d.outcome.reasons[0]
+    both = deadlines_for_letter("tax_notice", TAX, [Stated("sue", number=1, unit="months", starts_with="notification")])
+    assert {d.action for d in both} == {"object", "sue"}  # naming the court hides nothing
+    [named] = deadlines_for_letter("tax_notice", TAX, [Stated("object", number=1, unit="months", starts_with="notification")])
+    assert named.outcome.certain

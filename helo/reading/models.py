@@ -174,6 +174,20 @@ def check_allowed(reader: Reader, *, invented: bool, redacted: bool) -> None:
 
 # --- Finding readers -------------------------------------------------------------------
 
+# The owner's choice (D40). Every letter is read by this model, unless somebody picks another one in the workbench.
+DEFAULT = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+
+
+def usual_reader() -> str:
+    """HELO_READER names another one, for computers without the Unsloth app."""
+    return os.environ.get("HELO_READER") or DEFAULT
+
+
+def default_reader(readers: list[Reader]) -> Reader | None:
+    """None if it is missing: Helo then says so, instead of quietly using a weaker model."""
+    return next((r for r in readers if r.id == usual_reader()), None)
+
+
 KNOWN_SERVERS = {"http://localhost:11434/v1": "Ollama", "http://localhost:1234/v1": "LM Studio", "http://localhost:8080/v1": "llama.cpp or MLX"}
 
 

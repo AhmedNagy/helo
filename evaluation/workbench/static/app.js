@@ -9,7 +9,9 @@ const main = document.getElementById("main");
 const pages = [["", "Overview"], ["documents", "Documents"], ["results", "Results"], ["how", "How it works"]];
 export const app = { state: null, refresh, reader: () => app.state?.reader };
 
-const remembered = () => { try { return localStorage.getItem("reader"); } catch { return null; } };
+// Only a choice that differs from Helo's usual model is remembered, so that a new usual model reaches everybody.
+const remembered = () => { try { return localStorage.getItem("other_reader"); } catch { return null; } };
+const remember = (id) => { try { id === app.state.default_reader ? localStorage.removeItem("other_reader") : localStorage.setItem("other_reader", id); } catch { /* not remembered */ } };
 
 /** Languages to explain letters in. English only, unless chosen otherwise on this device. */
 export function explainIn() {
@@ -46,10 +48,10 @@ function header(current) {
     h("nav", { "aria-label": "Main" }, pages.map(([path, name]) => h("a", { href: "#/" + path, "aria-current": path === current ? "page" : null }, name))),
     h("label", { class: "reader" }, "Model",
       s.readers.length
-        ? select(s.readers.map((r) => [r.id, r.name + (r.local ? "" : ", outside service")]), s.reader,
-            { onchange: guard(async (e) => { try { localStorage.setItem("reader", e.target.value); } catch { /* not remembered */ } await refresh(); }) })
+        ? select([...(s.reader ? [] : [["", "Choose a model"]]), ...s.readers.map((r) => [r.id, r.name + (r.id === s.default_reader ? ", used by Helo" : r.local ? "" : ", outside service")])], s.reader ?? "",
+            { onchange: guard(async (e) => { if (!e.target.value) return; remember(e.target.value); await refresh(); }) })
         : h("strong", {}, "none available")),
-    explainChoice());
+    explainChoice(), h("a", { href: "/letters.html", class: "small" }, "Simple page: My letters"));
 }
 
 function progress() {
@@ -101,7 +103,7 @@ export async function startReading(ids) {
 /** Why a document cannot be read with the chosen model, or null. */
 export function cannotRead(d) {
   const reader = app.state.readers.find((r) => r.id === app.state.reader);
-  if (!reader) return "No model is available.";
+  if (!reader) return "Helo's usual model is not available. Choose another one at the top, or see “How it works”.";
   if (d.state === "locked") return "Kept aside for the final test.";
   if (!reader.local && !d.invented && !d.redacted) return "Real documents may only be read by a model on your own computer.";
   if (!reader.languages.includes(d.language)) return `This model cannot read ${LANGUAGE[d.language]}.`;

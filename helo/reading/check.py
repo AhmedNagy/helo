@@ -23,7 +23,7 @@ from .values import (Hint, currency_of, deadline_hints, find_amounts, find_dates
 @dataclass
 class Fact:
     id: int
-    kind: str  # type, sender, recipient, printed_date, posted_date, amount, deadline, request, choice, warning
+    kind: str  # type, sender, recipient, printed_date, posted_date, amount, deadline, notice_period, other_date, request, choice, warning
     value: str | None  # normalised: ISO date, plain number, or text
     detail: str = ""  # amount kind or action
     page: int | None = None
@@ -117,6 +117,17 @@ class Document:
             out += [(sign, words, question, (start + a, start + b), i) for sign, words, a, b in choices(line) if words]
         return out
 
+    def without_words(self) -> list[tuple[str, tuple[int, int]]]:
+        """Ticked boxes beside which no words were recognised: the question, and where the line stands."""
+        out, question = [], ""
+        for start, end, *_ in self._lines:
+            line = self.text[start:end]
+            first = SIGNS.search(line)
+            question = (line[: first.start()].strip() if first else line.strip()) or question
+            if any(sign != EMPTY and not words for sign, words, *_ in choices(line)):
+                out.append((question, (start, end)))
+        return out
+
     def questions(self) -> list[tuple[str, list[int], list[tuple[str, str, int]]]]:
         """The questions of a form: their text, their lines, and their options as sign, words and line."""
         out, question, last = [], None, ""
@@ -203,11 +214,16 @@ _ACTION_WORDS = {
     "cancel": r"kündig|widerruf|\bcancel|terminat|withdraw|إلغاء|فسخ", "agree": r"zustimm|einverstand|\bagree|\bconsent|\baccept|موافق",
     "pay": r"zahl|überweis|beglei?ch|fällig|betrag|\bpay|\bdue\b|transfer|amount|€|eur\b|دفع|سداد|المبلغ|ستح[قف]ا[قف]",
     "appear": r"termin|\buhr\b|erschein|einlad|appointment|attend|الساعة|حضور|موعد", "reply": r"", "other": r"",
+    "expire": r"gültig|ablauf|läuft|verf[aä]ll|befrist|\bende[nt]|\bvalid|expir|\bends?\b|صالح|صلاحية|ينتهي|انتهاء",
 }
 
 _EASTERN = re.compile("[٠-٩۰-۹]")
 _DUE_LABEL = re.compile(r"(?:تاريخ )?ال[اأ]?ستح[قف]ا[قف]|fälligkeits(?:datum|termin)|\bfällig am\b|\bzahlbar bis\b|\bdue date\b|\bpayment due by\b", re.I)
 _REFUND = re.compile(r"guthaben|erstatt|gutschrift|rückzahlung|\brefund|\bcredit\b|we will pay", re.I)
+# "Die Überweisung erfolgt innerhalb von 10 Tagen": the sender pays. Used only in a letter about a refund.
+_SENDER_PAYS = re.compile(r"(?:überweisung|auszahlung|erstattung)\b[^.!?]{0,40}\berfolgt|wir (?:\w+ ){0,4}(?:überweisen|erstatten|zahlen)\b|(?:überweisen|erstatten) wir"
+                          r"|\b(?:wird|werden)\b[^.!?]{0,80}\b(?:überwiesen|erstattet|ausgezahlt|gutgeschrieben)|we will (?:\w+ )?(?:pay|refund|transfer)|will be (?:refunded|credited|paid out)", re.I)
+_YOU_ACT = re.compile(r"\bbitte\b|müssen sie|sie müssen|(?:zahlen|überweisen|senden|teilen|reichen) sie|\bplease\b|you (?:must|need|have) ", re.I)
 _SUM = r"(?:[€£$]\s?)?((?<![\d.,])\d[\d.,' ]*[.,]\d{2})(?:\s?(?:€|£|\$|(?:euro?|chf|gbp|usd|egp|sar|aed)\b))?"
 _PART = re.compile(r"netto|zwischensumme|ohne (?:mwst|ust|mehrwert|umsatz)|zzgl|sub ?total|\bnet\b", re.I)  # a sum, but not the one to pay
 _SUM_TO_PAY = re.compile(r"(?:zu zahlen\w*|nachzahlung|offene[rn]? (?:gesamt|rechnungs)?betrag|zahlbetrag|amount due|balance due|total due)[^.!?;€£$\d]{0,40}?" + _SUM, re.I)
@@ -230,6 +246,13 @@ _TO_PAY = [re.compile(p, re.I) for p in (
 
 # "Bisher zahlten Sie 98 €", "von 742 € auf 795 €": the price before the change. # marks where the amount stands.
 _OLD_PRICE = re.compile(r"\b(?:bisher\w*|zuvor|vorher|previously|until now|old price)\b[^.!?#]*#|\b(?:von|from)\s+#\s*(?:€|eur\w*)?\s*(?:auf|to)\b", re.I)
+
+
+# "Mit einer Frist von zwei Wochen gekündigt werden": how long it takes until a contract ends, whenever somebody cancels.
+# No day follows from it, so it is no deadline. It is one only if the text names a day or an event the period starts with.
+_NOTICE = re.compile(r"\b(?:mit|unter (?:einhaltung|beachtung|wahrung)) (?:einer|der) (?:\w+ )?(?:kündigungs)?frist von\b|kündigungsfrist\b[^.!?]{0,40}\b(?:beträgt|von)\b"
+                     r"|\bnotice period (?:is|of)\b|\b(?:days|weeks?|months?)['’]? (?:written )?notice\b", re.I)
+_STARTS = re.compile(r"\b(?:nach|seit|ab|after|from|of) (?:\w+ ){0,2}(?:zugang|erhalt|empfang|bekanntgabe|zustellung|receipt|receiving|delivery|schreibens|mitteilung|letter)|spätestens|\bat the latest\b", re.I)
 
 
 _NOT_REPORTED = "The model did not report this. Helo found it by searching the text."
@@ -328,8 +351,10 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         elif kind == "sender":
             add(kind, None).reasons = ["Helo found no sender."]
 
-    candidates = _first_dates(doc, language)
-    claimed = find_dates(raw["printed_date"], language)
+    # The first date on an identity card is the date of birth. A card has no date of its own that matters here.
+    card = letter_type == "identity_document"
+    candidates = [] if card else _first_dates(doc, language)
+    claimed = [] if card else find_dates(raw["printed_date"], language)
     if arrived:
         # A letter cannot be dated after it arrived: that is another date in it, often the deadline.
         candidates = [c for c in candidates if c.date <= arrived]
@@ -346,11 +371,12 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             fact.doubt("The model named no date, so Helo took the first one on the page.")
         if candidates[0].doubt:
             fact.doubt(candidates[0].doubt)
-    else:
+    elif not card:
         fact = add("printed_date", None)
         fact.reasons = ["Helo found no date on the letter."]
         questions.append("Which date is printed on the letter?")
-    compare_look(fact)
+    if not card:
+        compare_look(fact)
     if printed and arrived and printed > arrived:
         fact.doubt("This is later than the day the letter arrived.")
 
@@ -370,6 +396,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     seen = set()
     for item in raw["amounts"]:
         shown, passage = str(item.get("amount", "")), str(item.get("source_text", ""))
+        if re.search(r"\d\s*(?:%|٪|prozent|percent)", shown, re.I) and not currency_of(shown):
+            continue  # a share, not an amount of money
         values = find_amounts(shown)
         if not values or (values[0], item.get("kind")) in seen:
             continue
@@ -426,7 +454,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 add("amount", f"{value} {currency_of(m[0])}", span=m.span(), found_by="code", detail="payment_due")
 
     # A certificate can list wages or other sums. Without a word that asks for money, nothing is to be paid.
-    if letter_type in ("other", "information") and language != "ar" and not _ASKS_MONEY.search(doc.text):
+    if letter_type in ("other", "information", "identity_document", "certificate", "payslip") and language != "ar" and not _ASKS_MONEY.search(doc.text):
         for f in facts:
             if f.kind == "amount" and f.detail == "payment_due":
                 f.detail = "other"
@@ -452,6 +480,15 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     stated: list[Stated] = []
     covered: list[tuple[int, int]] = []
 
+    def is_notice(start: int, end: int) -> bool:
+        """A notice period is listed with the details, never as a deadline."""
+        if not (m := _NOTICE.search(doc.text, start, end)) or _STARTS.search(doc.text[start:end]):
+            return False
+        if not any(f.kind == "notice_period" and f.source_text == doc.text[start:end].strip() for f in facts):
+            p = next(iter(find_periods(doc.text[start:end])), None)
+            add("notice_period", f"{p.number} {p.unit}" if p else None, span=(start, end), found_by="code")
+        return True
+
     def add_deadline(action: str, span: tuple[int, int] | None, when: str, found_by: str,
                      inner: tuple[int, int] | None = None) -> None:
         passage = doc.text[span[0]:span[1]] if span else when
@@ -464,6 +501,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             passage = narrowed = doc.text[span[0]:span[1]]
             if language != "ar" and not find_dates(passage, language, printed) and not find_periods(passage) and not _TIME_WORDS.search(passage):
                 return  # it says nothing about time, so it is no deadline
+        if span and not find_dates(passage, language, printed) and is_notice(*_whole_sentence(doc.text, span)):
+            return
         # "15." followed by a line break can be cut off, so fall back to the whole passage.
         dates = find_dates(narrowed, language, printed) or find_dates(passage, language, printed)
         periods = find_periods(narrowed) or find_periods(passage)
@@ -487,7 +526,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             # "Die Frist beträgt einen Monat" names the action only in the sentence before.
             near = doc.text[max(0, span[0] - 180): span[1] + 80].lower() if span else low
             if not re.search(_ACTION_WORDS.get(action, "$^"), low) and not re.search(_ACTION_WORDS.get(action, "$^"), near):
-                action = _guess_action(passage) or _guess_action(near) or "reply"
+                action = _guess_action(passage) or _guess_action(near) or "other"
         fact = add("deadline", None, span=span, detail=action, found_by=found_by)
         if span and to_computer(span[0]):
             fact.doubt("This stands in a passage addressed to a computer, so it may be a trick.")
@@ -527,20 +566,32 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         if span:
             covered.append(span)
 
+    by_kind = {f.detail for f in facts if f.kind == "amount"}
+    only_refund = "refund" in by_kind and "payment_due" not in by_kind
+
+    def office_pays(start: int, end: int) -> bool:
+        return only_refund and bool(_SENDER_PAYS.search(doc.text[start:end])) and not _YOU_ACT.search(doc.text[start:end])
+
     for item in raw["deadlines"]:
         when, passage = str(item.get("when", "")), str(item.get("source_text", ""))
         span = doc.find(passage) or doc.find(when)
         if not span and not when and not passage:
             continue
-        if span and _only_a_time_span(doc.text, span, language, printed):
-            continue
+        if span and (_only_a_time_span(doc.text, span, language, printed) or office_pays(*_whole_sentence(doc.text, span))):
+            continue  # the search below still lists the date
         add_deadline(str(item.get("action", "other")), span, when, "model")
 
     for hint in hints:
+        a, b = _sentence(doc.text, hint)
+        if office_pays(a, b):
+            if not any(f.kind == "other_date" and f.detail == _context(doc.text, hint.start, hint.end) for f in facts):
+                add("other_date", hint.date.isoformat() if hint.date else None, span=(hint.start, hint.end), found_by="code", detail=_context(doc.text, hint.start, hint.end))
+            continue
         if any(a - 5 <= hint.start and hint.end <= b + 5 for a, b in covered) or _already(hint, stated):
             continue
-        a, b = _sentence(doc.text, hint)
-        add_deadline(_guess_action(doc.text[a:b]) or _guess_action(doc.text[max(0, a - 150): b + 80]) or "reply", (a, b), "", "code", (hint.start, hint.end))
+        if hint.number and (is_notice(*_whole_sentence(doc.text, (hint.start, hint.end))) or _PLANNED.search(doc.text, max(0, hint.start - 40), hint.end + 30)):
+            continue
+        add_deadline(_guess_action(doc.text[a:b]) or _guess_action(doc.text[max(0, a - 150): b + 80]) or "other", (a, b), "", "code", (hint.start, hint.end))
 
     # A label for a due date without a date Helo can read. Silence would look as if nothing were due.
     if not any(s.action == "pay" and (s.date or s.number) for s in stated) and (m := _DUE_LABEL.search(doc.text)):
@@ -582,6 +633,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             fact.doubt("Helo sees a tick here, but a second look does not. Compare it with the letter.")
         else:
             fact.twice = bool(seen)
+    for question, span in doc.without_words()[:20]:
+        add("choice", None, span=span, found_by="code", detail=question[-160:]).doubt("Helo sees a tick here, but could not read the words beside it. Look at the letter.")
     for question, line, span in doc.without_tick()[:20]:
         fact = add("choice", None, span=span, found_by="code", detail=question[-160:])
         fact.doubt("Helo sees boxes here, but no tick. " + (f"A second look sees “{look.others[line]}” ticked. " if look and line in look.others else "") + "Compare it with the letter.")
@@ -590,7 +643,9 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     for request in raw.get("requests") or [raw["request"]]:
         if request:
             add("request", request, request)
-    help_reasons = [why for pattern, why in _HELP if re.search(pattern, lower, re.S)]
+    # The card itself only shows a right to stay. A letter about it decides something, and is longer.
+    short_card = card and len(doc.text) < 1_500
+    help_reasons = [why for pattern, why in _HELP if re.search(pattern, lower, re.S) and not short_card]
     if sum(p.hidden for p in pages) >= 3:
         facts.append(Fact(len(facts), "warning", "The file contains text that cannot be seen on the page. Helo did not read it.", found_by="code"))
     for pattern, why in _WARNINGS:
@@ -644,6 +699,10 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     }
 
 
+# "Die Beschäftigung war für mindestens 2 Monate vorgesehen" tells how long something was meant to last. Nothing is due after it.
+_PLANNED = re.compile(r"\bwar(?:en)?\s+(?:auf|für)\s+(?:mindestens\s+|höchstens\s+|etwa\s+|rund\s+)?\w+\s+(?:Tage?|Wochen?|Monate?|Jahre?)\s+(?:vorgesehen|geplant|angelegt|befristet|vereinbart)\b", re.I)
+
+
 def _only_a_time_span(text: str, span: tuple[int, int], language: str, printed: date | None) -> bool:
     """ "Die Arbeiten dauern vom 11.1. bis 15.1." informs. It asks for nothing, so it is no deadline."""
     passage = text[span[0]:span[1]]
@@ -686,7 +745,8 @@ def _guess_action(passage: str) -> str | None:
     for action, pattern in [("object", r"widerspruch|einspruch|\bobject|\bappeal|اعتراض"), ("sue", r"\bklage\b"),
                             ("pay", r"zahl|überweis|fällig|betrag|\bpay|\bdue\b|amount|سداد|دفع|ستح[قف]ا[قف]"),
                             ("cancel", r"kündig|\bcancel|\bterminat|إلغاء"), ("reply", r"\breturn|\bsend|\breply|schick|senden|einreich|antwort|إرسال"),
-                            ("appear", r"\btermin\b|\buhr\b|einlad|appointment|الساعة|حضور"), ("agree", r"zustimm|\bagree|موافقة")]:
+                            ("appear", r"\btermin\b|\buhr\b|einlad|appointment|الساعة|حضور"), ("agree", r"zustimm|\bagree|موافقة"),
+                            ("expire", r"gültig(?:keit)?\b|\bvalid (?:until|through)|expir|verf[aä]ll|läuft\b[^.]{0,40}\bab\b|صالح|انتهاء")]:
         if re.search(pattern, passage, re.I):
             return action
     return None

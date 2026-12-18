@@ -74,7 +74,7 @@ Count only [nationwide holidays](german-letters.md#calculation-rules), as Helo d
 
 ## What is compared
 
-1. Two models on the Mac: the built-in one, and Qwen4 35B from the Unsloth app
+1. Qwen4 35B on the Mac, the model Helo uses ([D41](decisions.md)). The model built into macOS was compared with it until version 11
 2. A small model on the PC
 3. An EU service, on invented or redacted documents only
 
@@ -133,8 +133,15 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-16 | Qwen4 35B A3B 4-bit (Unsloth), version 10 with a second look at photos, **invented samples**, German | 13 | 11 of 11 | 0 | 37 of 39 | 1 of 13 |
 | 2026-12-16 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 | 2026-12-16 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 0 of 2 |
+| 2026-12-17 | Both models, version 11, **invented samples** | 17 | same as version 10 | 0 | same | same |
+| 2026-12-17 | Qwen4 35B A3B 4-bit (Unsloth), version 12, **invented samples**, German, with an identity card and a recall | 15 | 11 of 11 | 0 | 45 of 45 | 1 of 15 |
+| 2026-12-17 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
+| 2026-12-17 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 0 of 2 |
+| 2026-12-17 | Qwen4 35B A3B 4-bit (Unsloth), version 13, **invented samples**, German, with a form whose answers are stored apart | 16 | 11 of 11 | 0 | 48 of 48 | 1 of 16 |
+| 2026-12-17 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
+| 2026-12-17 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 
-The two details Qwen missed in versions 9 and 10 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended.
+The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 
 Until version 6 the explanation only used the beginning of a long letter, and an electricity reading in kWh was once shown as the amount to pay. Both are fixed in version 7. On the ten-page letter the built-in model still explained the amount to pay wrongly in German. Helo now flags that, but does not correct it. The same explanation called the new price lower although it rises, and no check catches that kind of mistake. Use Qwen for long letters.
 
@@ -153,6 +160,47 @@ First look on 16 December 2026, Qwen4 35B, invented samples only. Not scored, an
 | Court payment order, 1 page, in Arabic | 4 min 30 s | 0, but English words had slipped in. Marked since | 0 |
 
 The model built into macOS is too small for this: it copies lines instead of explaining them.
+
+**Answers of forms** (version 13, 17 December 2026): explained wrongly or not at all if a file keeps them apart from their questions. Fixed, with the numbers in [reading documents](document-reading.md#questions-and-answers).
+
+### What one needs to know besides deadlines
+
+Measured on 17 December 2026 with Qwen4 35B ([D40](decisions.md)). The documents are invented, and what matters in each was written down before Helo read it. None is a typical deadline letter: identity card, residence permit, payslip, employment contract, recall, data theft, refused insurance claim, pension information and others. They stay in `~/Helo-testsets`.
+
+| Set | Version 11, short text | Version 12, short text | Version 12, with the important points |
+|---|---|---|---|
+| 12 documents that guided the work | 28 of 41 | 32 of 41 | 41 of 41 |
+| 8 documents read afterwards, for the first time | not read | 23 of 28 | 28 of 28 |
+
+- Two of the 41 were only counted after Helo began to write German dates the English way.
+- Version 11 told the owner of a dangerous toaster about the fire, but not to stop using it, and added that it had found no request. It showed the expiry date of an identity card as “Answer or send something”, and made a last day to cancel out of the notice period in a contract. All three are fixed and tested.
+- The same author wrote the documents and the answers. This shows that the approach works, not how well it works with real post.
+- The words are counted, not the meaning. In one letter the short text said that the reader is asked to stop keeping damaged items, while the letter only allows it. No check catches this. For a contract it said that the reader is asked to sign, which the contract does not say. Helo now marks a request if it found no sentence in the document that asks for something. Among 70 earlier readings that would have marked four: two invented requests and two harmless ones.
+- The points make a short letter about 15 seconds slower: 45 seconds to a minute and a half.
+- The checks for deadlines were run again on the saved answers for all older sets, with no change.
+
+### Qwen and Gemma, 18 December 2026
+
+The owner added Gemma 4 31B to compare it with Qwen. Both read the same documents with the same version of Helo (13), one model after the other.
+
+**The 8-bit Gemma the owner downloaded (34 GB) cannot run on this Mac.** It loads, and every answer then fails for lack of memory. Gemma uses all its weights for every word, while Unsloth keeps part of Qwen on disk. A 4-bit copy (19 GB) was made from the same files on this Mac and tested instead. Qwen is also mostly 4-bit.
+
+| | Qwen4 35B, 4-bit | Gemma 4 31B, 4-bit copy |
+|---|---|---|
+| Documents not read at all | **0 of 142** | 3 of 142: one invented letter and two official samples of 4 and 9 pages |
+| Labelled deadlines handled | 101 of 101 | 100 of 101 (the failed letter) |
+| Wrong deadlines shown as certain | 0 | 0 |
+| Basic details | **382 of 426** | 366 of 426 |
+| Documents needing confirmation | **39 of 142** | 44 of 142 |
+| Answers on 12 forms, detailed explanation | all right, no false warning | all right, 2 false warnings |
+| Usual time for a letter | 34 s | 37 s |
+
+- The scoring counted some dates as wrong but certain for both models: 4 for Qwen, 5 for Gemma. All are correct dates that the answers do not list, such as the expiry date of an identity card, an appointment, and an objection period that Helo's code calculated by the documented rule. None is a reading error.
+- Where Gemma was better: 9 of 14 due dates on Arabic invoices certain against 6, fewer immigration letters needing confirmation, and less outside knowledge added to explanations of forms. Where it was worse: twelve of the 30 LetterLens letters needed confirmation against three, and it added German words to an English explanation.
+- German and Arabic explanations of five letters, judged by reading, not by a native speaker: both are usable. Qwen gives more detail, Gemma is shorter. Each made one mistake of its own: Qwen called the reader's mother the addressee once in Arabic, and Gemma left an amount out of a German summary, which Helo flagged.
+- Helo's instructions were developed with Qwen. That favours Qwen, most of all in the three failures, where Gemma's answer did not keep the required structure.
+- Decision: Qwen stays ([D41](decisions.md)). The owner confirmed it on 18 December 2026.
+- **Why Qwen asks for confirmation.** Its doubts in the three sets with the most were checked one by one: 8 of 18 immigration and tax letters, 7 of 12 Swiss and official letters, 11 of 20 Arabic invoices. All are justified. The letter gives no date of its own, or says a permit ends "when its validity runs out" without the date. The letter and the law give different objection dates. The model missed an appointment that Helo's own search found. Or text recognition misread Arabic digits, and the second look at the picture disagreed, for example 4,237 instead of 6,247. One doubt could have been avoided: a PDF stored the date of the letter at the end of a sentence ([not solved](document-reading.md#not-solved)). So the rate of 39 in 142 mostly shows what the documents do not say. It is not a weakness of the model to fix.
 
 ### Letters written by others
 
@@ -186,5 +234,32 @@ Version 7 is before the fixes, version 8 after. "Handled" counts every labelled 
 - For version 8, the final checks were run again on the saved answers of the models.
 - **Arabic digits are the weak point.** The text recognition of macOS got the total right in 26 of 27 invoices with Western digits, 20 of 22 with Arabic digits, and 1 of 11 with Persian-style digits. Helo therefore asks the reader to compare all Arabic digits it reads from a picture.
 - **Version 9**, which reads ticks and filled-in fields, gives the same scores on these sets. Only 2 more German invoices need confirmation. None of the sets contains forms, see [our own test](document-reading.md#our-own-test).
+- **Version 11** gives the same scores on these sets.
 - On the German invoices, most doubts are justified, such as "payable within 14 days" without saying from when.
 - Explanations were only looked at for the six letters with hidden orders. None followed them.
+
+### Fresh letters, 17 December 2026
+
+Letters that Helo had never seen, version 11. The answers of the first two sets come from their authors. They also stay in `~/Helo-testsets`.
+
+| Set | What it is |
+|---|---|
+| [Navigator](https://github.com/Haroonali7816/bureaucracy-navigator) | 16 invented letters from an immigration office, a tax office, a health insurer and a university, as pictures |
+| Official sample notices | 2: a benefit notice from [Ingolstadt](https://www.ingolstadt.de/Rathaus/Aktuelles/Meldungs-Archiv/Musterbescheid-und-Musterberechnungsbogen.php?object=tx,2789.5.1&ModID=7&FID=3052.13266.1&NavID=2789.737.1&La=1) and a withdrawn licence from [Bremen](https://www.verwaltungsschule.bremen.de/sixcms/media.php/13/Bescheid2.pdf). AI counted their deadlines from the law, not yet checked by a person |
+| Photos | The 30 LetterLens letters as simulated phone photos, once good and once poor (turned, blurred, dark) |
+| [Handwritten forms](https://huggingface.co/datasets/hyperbots-inc/synthetic-handwritten-forms) | 100 invented English forms. [Results for the ticks](document-reading.md#ticks-made-by-hand) |
+
+| Set and model | Deadlines handled | Wrong but certain | Sender right | Needing confirmation | Time for a letter |
+|---|---|---|---|---|---|
+| Navigator, built-in | 11 of 11 | 0 | 16 of 16 | 3 of 16 | 8 s |
+| Navigator, Qwen | 11 of 11 | 0 | 16 of 16 | 4 of 16 | 34 s, facts only |
+| Sample notices, both | 2 of 2 | 0 | 2 of 2 | 2 of 2 | 38 to 78 s |
+| Good photos, built-in, facts only | 37 of 37 | 0 | 30 of 30 | 3 of 30 | 11 s |
+| Poor photos, built-in, facts only | 37 of 37 | 0 | 30 of 30 | 5 of 30 | 10 s |
+| 24 handwritten forms, Qwen, facts only | none labelled | 0 ticks | not labelled | 15 of 24 | 40 s |
+
+- **Read with care.** Version 10 read the Navigator letters first. It handled the same deadlines but showed one uncertain date as certain: the objection to a tax notice that never mentions an objection. Version 11 corrects that, so this set is no longer fresh.
+- The scoring counts two more dates as wrong, because the answers do not list them: an objection period that the letter names, and an appointment named in a letter about something else. Both are correct.
+- The photos are simulated from letters that were used for improving Helo. They show that bad pictures do little harm, not that Helo reads new letters well.
+- Of 24 ticks on the handwritten forms, 23 were read right and certain. One was lost without notice. Since then, a tick without readable words is reported.
+- **A reading can fail in ways these tables do not show.** Trying the simple page by hand uncovered that opening a letter while it was being read could lose a line. A test now covers it. Letters that were read for the first time while open on the screen, before 17 December 2026, should be read again.

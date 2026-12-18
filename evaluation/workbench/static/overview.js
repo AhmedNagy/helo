@@ -9,7 +9,7 @@ export const privateSetup = (app, big = false) => h("div", { class: "notice chec
 
 export async function overview(app) {
   const s = app.state, c = s.collection;
-  const real = s.documents.filter((d) => !d.sample);
+  const real = s.documents.filter((d) => !d.sample && d.set !== "household");
   const read = (set) => real.filter((d) => d.set === set && d.state === "read").length;
   const ready = c.total >= c.target && c.labelled >= c.total;
   const now = !ready ? (c.total >= c.target ? 1 : 0) : !s.final_opened ? 2 : 3;

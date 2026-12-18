@@ -12,11 +12,14 @@ Add --demo to leave the private folder untouched. AI tools must always use it.
 from __future__ import annotations
 
 import argparse
+import shutil
+import signal
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
-from helo.reading.models import ReaderError, available_readers
+from helo.reading.models import ReaderError, available_readers, default_reader, usual_reader
 from helo.reading.pipeline import explanation_languages
 
 from .console import Console
@@ -27,10 +30,8 @@ from .store import Store, StoreError
 
 def pick_reader(wanted: str | None):
     readers, _ = available_readers()
-    if not readers:
-        sys.exit("No model is available. Run: helo-eval readers")
     if wanted is None:
-        return readers[0]
+        return default_reader(readers) or sys.exit(f"Helo's model is not available here: {usual_reader()}. See: helo-eval readers. Another one can be chosen with --reader")
     return next((r for r in readers if r.id == wanted), None) or sys.exit(f"Unknown model. Available: {', '.join(r.id for r in readers)}")
 
 
@@ -45,12 +46,34 @@ def show(measure: dict) -> None:
         print(f"    With this few deadlines, the true miss rate could still be up to {measure['could_still_miss']:.0%}.")
 
 
+@contextmanager
+def demo_folder():
+    """Deleted at the end, also when the program is stopped from outside. If it was killed, the next demo deletes what is left."""
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if fcntl:
+        for left in Path(tempfile.gettempdir()).glob("helo-demo-*/.in-use"):
+            try:
+                with left.open("w") as file:
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # refused while that demo is running
+                    shutil.rmtree(left.parent, ignore_errors=True)
+            except OSError:
+                pass
+    with tempfile.TemporaryDirectory(prefix="helo-demo-") as tmp, (Path(tmp) / ".in-use").open("w") as file:
+        if fcntl:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield tmp
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="helo-eval", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["workbench", "read", "score", "readers"])
     parser.add_argument("ids", nargs="*", help="with read: only these documents")
     parser.add_argument("--demo", action="store_true", help="use an empty temporary folder instead of the private one")
-    parser.add_argument("--reader", help="model to use, see: helo-eval readers")
+    parser.add_argument("--reader", help="another model than the usual one, see: helo-eval readers")
     parser.add_argument("--set", choices=GROUPS, help="with read: only this group")
     parser.add_argument("--explain", metavar="LANGUAGES", help="with read: languages of the explanation, such as en,de,ar. Normally only en")
     parser.add_argument("--port", type=int, default=8321)
@@ -59,13 +82,14 @@ def main() -> None:
 
     if args.command == "readers":
         readers, checked = available_readers()
+        usual = default_reader(readers)
         for r in readers:
-            print(f"{r.id:32} {'on this computer or network' if r.local else 'OUTSIDE SERVICE, invented documents only'}")
+            print(f"{r.id:32} {'USED BY HELO, ' if r == usual else ''}{'on this computer or network' if r.local else 'OUTSIDE SERVICE, invented documents only'}")
         for c in checked:
             print(f"  {'found' if c['found'] else '-':6} {c['name']}: {c['note']}")
         return
 
-    with tempfile.TemporaryDirectory(prefix="helo-demo-") as tmp:
+    with demo_folder() as tmp:
         try:
             store = Store(Path(tmp)) if args.demo else Store.from_environment()
             if args.command == "workbench":

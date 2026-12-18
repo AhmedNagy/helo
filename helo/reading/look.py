@@ -30,6 +30,7 @@ SCHEMA = {"type": "object", "required": ["answers"], "properties": {"answers": {
 _DIGITS = re.compile(r"[\d٠-٩۰-۹](?:[\d٠-٩۰-۹.,٫٬:/'-]|\s(?=[\d٠-٩۰-۹]))*")
 _NUMBERS = ("amount", "deadline", "printed_date", "posted_date")
 PER_PAGE = 20
+_ECHO = re.compile(r"^(?:strip\s*)?(?:number:?\s*)?\d+\W{1,3}text:\s*", re.I)  # "number: 1 text: ..." repeats the form of the answer
 
 
 @dataclass
@@ -87,15 +88,29 @@ def _lines(doc: Document, page: Page, checked: dict) -> list[int]:
     return wanted
 
 
-def _numbers_again(reader: Reader, doc: Document, look: Look, picture: Path, lines: list[int]) -> None:
+def _numbers_again(reader: Reader, doc: Document, look: Look, picture: Path, lines: list[int], again: bool = True) -> None:
     """Shows only the lines in question, enlarged. Small digits in a picture of the whole page are easily confused."""
     with tempfile.TemporaryDirectory() as tmp:
         strips = Path(tmp) / "lines.png"
         _cut_out(picture, [doc.box(i) for i in lines]).save(strips)
         answer = reader.look(INSTRUCTIONS, f"The picture shows {len(lines)} numbered strips cut from a letter. For each strip, copy its text. Write every digit as 0 to 9, "
                              "also when it is printed in Arabic (٠١٢٣٤٥٦٧٨٩) or Persian form (۰۱۲۳۴۵۶۷۸۹). Write dates as day/month/year.", strips, SCHEMA, 60 + 45 * len(lines))
+    strayed = []
     for n, text in _answers(answer, len(lines)):
-        look.lines[lines[n]] = text
+        text = _ECHO.sub("", text)
+        if _of_another_line(text, doc.line(lines[n]), [doc.line(i) for i in lines if i != lines[n]]):
+            strayed.append(lines[n])
+        else:
+            look.lines[lines[n]] = text
+    if strayed and again:
+        _numbers_again(reader, doc, look, picture, strayed, again=False)
+
+
+def _of_another_line(text: str, own: str, others: list[str]) -> bool:
+    """The model sometimes copies the same strip for every number. That is no second reading of this line. Judged by the words,
+    because the digits are what is being checked."""
+    said, own, *others = (" ".join(re.findall(r"[^\W\d_]{2,}", t.lower())) for t in (text, own, *others))
+    return len(said) >= 5 and fuzz.ratio(said, own) < 50 and any(fuzz.ratio(said, o) >= 85 for o in others)
 
 
 def _cut_out(picture: Path, boxes: list[list[float]]):

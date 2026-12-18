@@ -5,7 +5,8 @@ from datetime import date
 import pytest
 
 from helo.reading.check import check
-from helo.reading.deep import explain_in_detail
+from helo.reading.deep import explain_in_detail, without_echo, written
+from helo.reading.extract import breaks_off, finished
 from helo.reading.models import Reader, ReaderError
 from helo.reading.pages import Page
 
@@ -29,6 +30,8 @@ RAW = {"type": "other", "sender": "Beispiel Handel GmbH", "recipient": "", "prin
 
 class Pretend(Reader):
     def ask(self, instructions, prompt, schema, max_tokens):
+        if "answers" in schema["properties"]:
+            return {"answers": []}
         if "overview" in schema["properties"]:
             NOTES.append(prompt)
             return {"overview": "The insurer confirms that the bicycle was damaged in a fall on 17.09.2026."}
@@ -45,6 +48,12 @@ def run(*points, language="en"):
     POINTS[:] = points
     reader = Pretend("pretend", "Pretend", "1", True, 24_000)
     return explain_in_detail(reader, pages(), check(RAW, pages(), date(2026, 12, 7), None), language)
+
+
+def test_german_dates_and_numbers_are_written_the_english_way():
+    assert written("Valid until 01.08.2031, from 5. February 2027, costs 1.860,00 €.", "en") == "Valid until 1 August 2031, from 5 February 2027, costs 1,860.00 €."
+    assert written("Version 99.99.2031 and 1.2.3", "en") == "Version 99.99.2031 and 1.2.3"
+    assert written("Gültig bis 01.08.2031", "de") == "Gültig bis 01.08.2031"
 
 
 def doubts(out):
@@ -85,14 +94,12 @@ def test_deadlines_come_from_code_and_an_empty_answer_is_an_error():
 
 def test_a_copied_line_is_no_explanation():
     out = run(("[5] ☒ Sturz vom 17.09.2026", [5]), ("[5] The bicycle was damaged in a fall on 17.09.2026.", [5]))
-    assert [p["text"] for s in out["sections"] for p in s["points"]] == ["The bicycle was damaged in a fall on 17.09.2026."]
+    assert [p["text"] for s in out["sections"] for p in s["points"]] == ["The bicycle was damaged in a fall on 17 September 2026."]
 
 
 def test_numbers_are_written_as_in_the_language_of_the_explanation():
-    from helo.reading.deep import _written
-
-    assert _written("[7] It was 1.860,00 € and 14,20 ct, from 01.04.2021, see 1.2.3.", "en") == "It was 1,860.00 € and 14.20 ct, from 01.04.2021, see 1.2.3."
-    assert _written("1,860.00 EUR on pages 3,4", "en") == "1,860.00 EUR on pages 3,4" and _written("1.860,00 €", "de") == "1.860,00 €"
+    assert written("[7] It was 1.860,00 € and 14,20 ct, from 01.04.2021, see 1.2.3.", "en") == "It was 1,860.00 € and 14.20 ct, from 1 April 2021, see 1.2.3."
+    assert written("1,860.00 EUR on pages 3,4", "en") == "1,860.00 EUR on pages 3,4" and written("1.860,00 €", "de") == "1.860,00 €"
 
 
 def test_a_year_may_stand_elsewhere_in_the_letter():
@@ -107,3 +114,68 @@ def test_a_refused_point_shows_up_as_not_explained():
 def test_words_of_another_language_are_marked():
     out = run(("تضررت الدراجة بسبب سقوط (Sturz) بتاريخ 17.09.2026.", [5]), ("الشركة located in المدينة وقد تضررت الدراجة بسقوط بتاريخ 17.09.2026.", [5]), language="ar")
     assert [bool(d) for d in doubts(out)] == [False, True]
+
+
+def test_usual_questions_point_to_the_letter_and_gaps_are_shown():
+    out = run(("The bicycle was damaged in a fall on 17.09.2026.", [5]))
+    assert out["kind"] == "Any letter" and {q["state"] for q in out["questions"]} == {"not_found"}
+
+    class Finds(Pretend):
+        def ask(self, instructions, prompt, schema, max_tokens):
+            if "answers" in schema["properties"]:
+                return {"answers": [{"question": 2, "numbers": [1]}] if "Numbered notes" in prompt else [{"question": 1, "numbers": [3]}]}
+            return super().ask(instructions, prompt, schema, max_tokens)
+
+    out = explain_in_detail(Finds("pretend", "Pretend", "1", True, 24_000), pages(), check(RAW, pages(), date(2026, 12, 7), None), "en")
+    a, b = out["questions"][:2]
+    assert a["quotes"][0]["source_text"] == "Wie entstand der Schaden am Rad?" and a["quotes"][0]["page"] == 1 and b["points"] == [0] and "quotes" not in b
+
+
+def test_it_goes_on_where_the_model_stopped_and_marks_answers_against_the_form():
+    """A model stopped after eight topics of a long form, and nobody was told."""
+    form = ["Beispiel Handel GmbH", "Musterstadt, 03.12.2026"] + [f"Frage {w} trifft zu: {a}" for w, a in zip("ABCDEF", ["ja", "nein", "ja", "nein", "unbekannt", "nein"])]
+    asked = []
+
+    class Stops(Reader):
+        def ask(self, instructions, prompt, schema, max_tokens):
+            if "sections" not in schema["properties"]:
+                return {"answers": [], "overview": ""}
+            asked.append(prompt)
+            if len(asked) == 1:
+                return {"sections": [{"title": "Start", "points": [{"text": "Question A applies.", "lines": [3]}, {"text": "Question B applies.", "lines": [4]}]}]}
+            return {"sections": [{"title": "End", "points": [{"text": "Question C applies, D does not.", "lines": [5, 6]}, {"text": "Question E applies.", "lines": [7]}]}]}
+
+    text = pages("\n".join(form))
+    out = explain_in_detail(Stops("pretend", "Pretend", "1", True, 24_000), text, check(RAW, text, date(2026, 12, 7), None), "en")
+    assert len(asked) == 3 and "Frage A" not in asked[1] and "[5] Frage C" in asked[1] and "Frage E" not in asked[2] and "[8] Frage F" in asked[2]
+    assert [bool(d) for d in doubts(out)] == [False, True, False, True]  # B is "nein", E is "unbekannt"
+    assert [m["text"] for m in out["missed"]][-1] == "Frage F trifft zu: nein"
+
+
+def test_yes_and_no_are_not_repeated_behind_a_finished_sentence():
+    assert without_echo("The contract was not extended: nein. The date was left blank.") == "The contract was not extended. The date was left blank."
+    assert without_echo("The report was made in writing: ja (yes).") == "The report was made in writing."
+    for needed in ("Whether the contract was extended: nein (no).", "Contract extended: no.", "The form asks if it was not in writing: yes.", "It was not in writing: ja."):
+        assert without_echo(needed) == needed
+
+
+def test_a_sentence_that_breaks_off_is_asked_again_and_marked():
+    """A quotation mark ends the model's text, so 'answered with "ja"' arrived as 'answered with'."""
+    assert breaks_off("The question about the repair was answered with") and not breaks_off("It was answered with yes.")
+    assert finished("The company writes. The question was answered with") == "The company writes."
+    calls = []
+
+    class Breaks(Pretend):
+        def ask(self, instructions, prompt, schema, max_tokens):
+            assert "answers" in schema["properties"] or "double quotation marks" in instructions
+            if "sections" in schema["properties"]:
+                calls.append(prompt)
+                if len(calls) == 1 or self.version == "never":
+                    return {"sections": [{"title": "Pay", "points": [{"text": "Whether the repair was paid was answered with", "lines": [6]}]}]}
+            return super().ask(instructions, prompt, schema, max_tokens)
+
+    POINTS[:] = [("The repair was paid.", [6])]
+    for version, text, marked in (("1", "The repair was paid.", False), ("never", "Whether the repair was paid was answered with", True)):
+        calls.clear()
+        out = explain_in_detail(Breaks("pretend", "Pretend", version, True, 24_000), pages(), check(RAW, pages(), date(2026, 12, 7), None), "en")
+        assert out["sections"][0]["points"][0]["text"] == text and bool(doubts(out)[0]) == marked and "finish every sentence" in calls[1]

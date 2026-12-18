@@ -56,6 +56,7 @@ How Helo treats open points, always towards the earlier date:
 | Situation | Helo shows |
 |---|---|
 | Official decision, arrived before the 4th day | Counted from arrival, uncertain |
+| Tax notice or official decision that does not explain how to object (Rechtsbehelfsbelehrung) | The usual one-month date, uncertain. The period may not have started, and up to one year may be possible: [AO § 356](https://www.gesetze-im-internet.de/ao_1977/__356.html), [VwGO § 58](https://www.gesetze-im-internet.de/vwgo/__58.html), [SGG § 66](https://www.gesetze-im-internet.de/sgg/__66.html), checked 17 December 2026 |
 | Official decision, arrival unknown | Counted from the printed date, uncertain, and asks |
 | Tax notice, arrived after the 4th day | Counted from the 4th day, uncertain |
 | Court order without the date on the envelope | Counted from arrival or printed date, uncertain, and asks |
@@ -68,7 +69,17 @@ How Helo treats open points, always towards the earlier date:
 
 Some decisions cannot be challenged by Widerspruch, only in court. Never assume which applies: take it from the letter, or say it is unclear.
 
-**Still to research:** dismissal from work, fines (Bußgeldbescheid), residence decisions, benefits, health insurance, utility bills, service charge statements (Nebenkostenabrechnung), residents' parking and broadcasting fees.
+**When the office pays.** “Die Überweisung erfolgt innerhalb von 10 Werktagen” in a letter about a refund is the office's own deadline. Helo lists it with the other dates, not as something the reader must do.
+
+**A notice period is no deadline.** “Kann mit einer Frist von zwei Wochen gekündigt werden” says how long a contract goes on after somebody cancels it ([BGB § 622](https://www.gesetze-im-internet.de/bgb/__622.html), checked 17 December 2026). Nobody has to act within two weeks of the letter. Helo lists the sentence as a notice period (Kündigungsfrist) without a date. It stays a deadline if the sentence says what the period starts with, such as “nach Zugang dieses Schreibens”, or names a last day. A day on which a contract ends is still shown.
+
+**Valid until.** “Gültig bis”, “verfällt am” and “Date of expiry” say when a card, offer or right ends. Helo shows that date as written and does not move it. It is no period with a legal rule behind it. An identity card gets no “date of the letter”, because the first date on it is the date of birth.
+
+## What each kind of letter normally answers
+
+The detailed explanation looks for these answers (`helo/reading/questions.py`). The lists follow what the law says such a letter contains: [AO § 157](https://www.gesetze-im-internet.de/ao_1977/__157.html), [VwVfG §§ 37](https://www.gesetze-im-internet.de/vwvfg/__37.html) and [39](https://www.gesetze-im-internet.de/vwvfg/__39.html), [ZPO §§ 692](https://www.gesetze-im-internet.de/zpo/__692.html) and [699](https://www.gesetze-im-internet.de/zpo/__699.html), [VVG § 40](https://www.gesetze-im-internet.de/vvg_2008/__40.html), [BGB § 558a](https://www.gesetze-im-internet.de/bgb/__558a.html), [UStG § 14](https://www.gesetze-im-internet.de/ustg_1980/__14.html), for payslips [GewO § 108](https://www.gesetze-im-internet.de/gewo/__108.html) and, for the employer's certificate (Arbeitsbescheinigung), [SGB III § 312](https://www.gesetze-im-internet.de/sgb_3/__312.html). Checked 17 December 2026. A missing answer never means that Helo calls the letter invalid.
+
+**Still to research:** renewing identity cards and residence permits in time, dismissal from work, fines (Bußgeldbescheid), residence decisions, benefits, health insurance, utility bills, service charge statements (Nebenkostenabrechnung), residents' parking and broadcasting fees.
 
 ## Contracts
 

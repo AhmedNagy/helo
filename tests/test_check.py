@@ -419,3 +419,100 @@ def test_invisible_text_in_a_pdf_is_not_read(tmp_path):
     text = " ".join(l["text"] for l in page["lines"])
     assert page["text_from"] == "file" and page["hidden"] == 9 and "verschoben" not in text
     assert "Zeile 5." in text and "Gruessen" in text  # grey text can be read, so it counts
+
+
+REFUND = """Finanzamt Musterstadt
+Musterstadt, 22.02.2027
+Einkommensteuerbescheid für 2026 - Erstattung
+aus der Bearbeitung Ihrer Erklärung ergibt sich ein Erstattungsbetrag von 187,50 EUR.
+Die Überweisung erfolgt automatisch auf das uns bekannte Konto innerhalb der
+nächsten 10 Werktage. Eine Rückmeldung ist nicht erforderlich."""
+REFUND_RAW = {"type": "tax_notice", "sender": "Finanzamt Musterstadt", "recipient": "", "printed_date": "22.02.2027", "request": "", "deadlines": [],
+              "amounts": [{"kind": "refund", "amount": "187,50 EUR", "source_text": "Erstattungsbetrag von 187,50 EUR"}]}
+
+
+def test_when_the_office_pays_it_is_no_deadline_for_the_reader_but_still_shown():
+    out = run(REFUND_RAW, REFUND, date(2027, 2, 25))
+    assert [d["action"] for d in out["deadlines"]] == ["object"] and not out["deadlines"][0]["certain"]
+    assert any(f["kind"] == "other_date" and "10 Werktage" in f["detail"] for f in out["facts"])
+    # Also when the model reports it as a deadline.
+    claimed = REFUND_RAW | {"deadlines": [{"action": "pay", "when": "innerhalb der nächsten 10 Werktage", "source_text": "Die Überweisung erfolgt automatisch auf das uns bekannte Konto innerhalb der nächsten 10 Werktage."}]}
+    out = run(claimed, REFUND, date(2027, 2, 25))
+    assert [d["action"] for d in out["deadlines"]] == ["object"] and any(f["kind"] == "other_date" for f in out["facts"])
+    # With a sum to pay, or a request to the reader, it stays a deadline.
+    asks = REFUND.replace("Eine Rückmeldung ist nicht erforderlich.", "Bitte senden Sie uns innerhalb von 14 Tagen Ihre Kontodaten.")
+    assert "reply" in [d["action"] for d in run(REFUND_RAW, asks, date(2027, 2, 25))["deadlines"]]
+    owes = REFUND_RAW | {"amounts": [{"kind": "payment_due", "amount": "187,50 EUR", "source_text": "Erstattungsbetrag von 187,50 EUR"}]}
+    assert "pay" in [d["action"] for d in run(owes, REFUND.replace("Erstattungsbetrag", "Nachzahlungsbetrag"), date(2027, 2, 25))["deadlines"]]
+
+
+def test_a_percentage_is_no_amount():
+    text = "Musterkasse\n01.08.2026\nDer Zusatzbeitrag steigt von 1,3 % auf 1,5 %."
+    raw = {"type": "information", "sender": "Musterkasse", "recipient": "", "printed_date": "01.08.2026", "request": "", "deadlines": [],
+           "amounts": [{"kind": "new_price", "amount": "1,5 %", "source_text": "auf 1,5 %"}]}
+    assert not [f for f in run(raw, text, date(2026, 8, 4))["facts"] if f["kind"] == "amount"]
+
+
+def test_a_tick_without_readable_words_is_reported():
+    """Text recognition had not read "Yes" and "No", and the ticked answer disappeared without a word."""
+    raw = {"type": "other", "sender": "Beispiel Bank", "recipient": "", "printed_date": "03.12.2026", "request": "", "deadlines": [], "amounts": []}
+    out = run(raw, "Beispiel Bank\n03.12.2026\nSind Sie verheiratet? ☐ ☒\nKinder? ☒ Ja ☐ Nein", date(2026, 12, 7))
+    silent, known = [f for f in out["facts"] if f["kind"] == "choice"][::-1]
+    assert silent["value"] is None and not silent["certain"] and "could not read the words" in silent["reasons"][0] and silent["detail"] == "Sind Sie verheiratet?"
+    assert known["value"] == "Ja" and known["certain"]
+
+
+# --- Dates that are no deadlines ---------------------------------------------------------------------
+
+def test_an_identity_card_has_a_date_it_is_valid_until():
+    card = "MUSTER SPECIMEN\nPERSONALAUSWEIS / IDENTITY CARD\nName BEISPIEL\nGültig bis / Date of expiry 01.08.2031\nBehörde STADT MUSTERSTADT"
+    out = check({"type": "identity_document", "sender": "STADT MUSTERSTADT", "recipient": "", "printed_date": "", "amounts": [], "deadlines": [], "request": ""}, [page(card)], date(2026, 12, 10), None)
+    assert [(d["action"], d["date"], d["critical"]) for d in out["deadlines"]] == [("expire", "2031-08-01", False)]
+    assert deadline_sentences(out["deadlines"], "en")[0].startswith("Valid until")
+
+
+def test_a_date_of_birth_is_not_the_date_of_the_card():
+    card = "PERSONALAUSWEIS\nGeburtstag 12.08.1984\nGültig bis 01.08.2031"
+    for claimed in ("", "12.08.1984"):
+        out = check({"type": "identity_document", "sender": "", "recipient": "", "printed_date": claimed, "amounts": [], "deadlines": [], "request": ""}, [page(card)], date(2026, 12, 10), None)
+        assert not any(f["kind"] == "printed_date" for f in out["facts"]) and [d["date"] for d in out["deadlines"]] == ["2031-08-01"]
+
+
+def contract(text, deadlines=()):
+    raw = {"type": "contract", "sender": "Beispiel Handel GmbH", "recipient": "", "printed_date": "04.12.2026", "amounts": [], "deadlines": list(deadlines), "request": ""}
+    return check(raw, [page("Beispiel Handel GmbH\nMusterstadt, 04.12.2026\nArbeitsvertrag\n" + text)], date(2026, 12, 10), None)
+
+
+def test_a_notice_period_is_no_deadline_but_stays_visible():
+    text = "In der Probezeit kann das Arbeitsverhältnis mit einer Frist von zwei Wochen gekündigt werden."
+    told = {"action": "cancel", "when": "mit einer Frist von zwei Wochen", "source_text": text}
+    for out in (contract(text), contract(text, [told])):
+        assert out["deadlines"] == []
+        notes = [f for f in out["facts"] if f["kind"] == "notice_period"]
+        assert [(f["value"], f["certain"]) for f in notes] == [("2 weeks", True)] and "zwei Wochen" in notes[0]["source_text"] and notes[0]["page"] == 1
+
+
+def test_how_long_a_job_was_planned_is_no_deadline():
+    """On a real form, this became a deadline two months after the letter."""
+    assert contract("Die befristete Beschäftigung war für mindestens 2 Monate vorgesehen: nein")["deadlines"] == []
+    assert contract("Bitte antworten Sie innerhalb von 2 Monaten nach Erhalt dieses Schreibens.")["deadlines"]
+
+
+@pytest.mark.parametrize("text", [
+    "Sie können den Vertrag mit einer Frist von zwei Wochen nach Zugang dieses Schreibens kündigen.",
+    "Sie können innerhalb eines Monats nach Erhalt dieser Mitteilung kündigen.",
+    "Bitte kündigen Sie spätestens bis zum 31.12.2026, mit einer Frist von vier Wochen.",
+])
+def test_a_period_that_starts_with_the_letter_stays_a_deadline(text):
+    assert [d["action"] for d in contract(text)["deadlines"]] == ["cancel"]
+
+
+def test_the_last_day_of_a_job_is_still_shown():
+    out = contract("Wir kündigen das Arbeitsverhältnis mit einer Frist von vier Wochen zum 31.01.2027.")
+    assert "2027-01-31" in [d["date"] for d in out["deadlines"]] + [f["value"] for f in out["facts"] if f["kind"] == "other_date"]
+
+
+def test_a_card_is_no_case_for_a_lawyer_but_a_letter_is():
+    raw = {"type": "identity_document", "sender": "", "recipient": "", "printed_date": "", "amounts": [], "deadlines": [], "request": ""}
+    assert check(raw, [page("AUFENTHALTSTITEL\nGültig bis 30.06.2028")], None, None)["help_reasons"] == []
+    assert check(raw | {"type": "other"}, [page("Ihr Aufenthaltstitel wird nicht verlängert.")], None, None)["help_reasons"]

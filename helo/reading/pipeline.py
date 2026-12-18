@@ -8,14 +8,16 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .check import check
-from .explain import NO_REQUEST, ORDER, deadline_sentences, facts_for_model, problems
+from .deep import written
+from .explain import NO_REQUEST, ORDER, UNBACKED, deadline_sentences, facts_for_model, problems, request_or_gap
 from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material
+from .important import important_points
 from .mac import MacError
 from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "10"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "13"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
 LOAD_MODEL = "Load the model"
@@ -29,6 +31,9 @@ def explanation_languages(wanted) -> tuple[str, ...]:
     if not isinstance(wanted, (list, tuple)) or not wanted or any(w not in ORDER for w in wanted):
         raise ReaderError(f"Choose at least one language for the explanation: {', '.join(ORDER)}.")
     return tuple(l for l in ORDER if l in wanted)
+
+
+ASKING = ("pay", "reply", "appear", "agree")  # deadlines by which the letter wants something. Objecting or cancelling is possible, not asked.
 
 
 def _count(n: int, word: str) -> str:
@@ -104,16 +109,20 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
                 progress(f"{STEPS[4]} in {LANGUAGES[target]}")
                 try:
                     entry.update(explain(reader, target, facts, letter))
-                    if not checked["deadlines"] and checked["type"] == "information":
-                        entry["request"] = NO_REQUEST[ORDER.index(target)]  # the model must not conclude this itself
+                    entry["summary"], entry["request"] = written(entry["summary"], target), request_or_gap(written(entry["request"], target), target)
                     entry["problems"] = problems({k: entry[k] for k in ("summary", "request")}, text, target, checked["facts"])
+                    asked = any(f["kind"] == "request" and f["page"] for f in checked["facts"]) or any(d["action"] in ASKING or (d["action"] == "other" and d["certain"]) for d in checked["deadlines"])
+                    if not asked and entry["request"] not in NO_REQUEST:
+                        entry["problems"].append(UNBACKED)
                 except ReaderError as e:
                     entry["missing"] = str(e)
+                progress(f"{STEPS[4]}: the important points")
+                entry["important"] = important_points(reader, pages, target, checked["deadlines"], lambda part: progress(f"{STEPS[4]}: the important points, {part}"))
             result["explanations"][target] = entry
-        written = [LANGUAGES[t] for t in explain_in if "missing" not in result["explanations"][t]]
+        done_in = [LANGUAGES[t] for t in explain_in if "missing" not in result["explanations"][t]]
         missing = [LANGUAGES[t] for t in explain_in if "missing" in result["explanations"][t]]
         how = f", from notes on {letter.parts} parts" if letter.parts > 1 else ""
-        done(", ".join(written + [f"{m} missing" for m in missing]) + how, ok=not missing)
+        done(", ".join(done_in + [f"{m} missing" for m in missing]) + how, ok=not missing)
     except (ReaderError, MacError, UnreadableFile) as e:
         result["error"] = str(e)
         done(str(e), ok=False)

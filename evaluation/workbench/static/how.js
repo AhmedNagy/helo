@@ -2,11 +2,12 @@ import { api, day, h, LANGUAGE, mark, tag } from "./ui.js";
 import { privateSetup } from "./overview.js";
 
 const STEPS = [
-  ["Read the pages", "Turns a PDF or photo into text, with the entries and ticked boxes of forms, and remembers where every line stands.", "Text recognition"],
+  ["Read the pages", "Turns a PDF or photo into text, puts the answers and ticked boxes of forms beside their questions, and remembers where every line stands.", "Text recognition"],
   ["Extract facts", "Copies sender, dates, amounts and deadlines out of the letter, word for word. It may not calculate or add anything.", "AI model"],
   ["Check facts", "Looks for every copied passage in the letter and reads its value again. What does not match is marked uncertain. On scans and photos, a model that can see reads dates, amounts and ticks a second time, straight from the picture. Then it searches the letter for deadlines the model missed.", "Plain code"],
   ["Calculate deadlines", "Applies the rules below to the checked dates. If two dates are possible, it shows the earlier one and asks you.", "Plain code"],
-  ["Explain", "Describes the letter in English, and in German or Arabic if you choose them at the top. Sentences about deadlines are written by code, so the model cannot get them wrong. A long letter is first turned into notes, part by part, and the result says which pages it covers.", "AI model, checked"],
+  ["Explain", "Describes the letter and picks out what one needs to know besides deadlines, such as a danger, a price change or until when a card is valid. In English, and also in German or Arabic if you choose them at the top. Sentences about deadlines are written by code, so the model cannot get them wrong. A long letter is first turned into notes, part by part, and the result says which pages it covers.", "AI model, checked"],
+  ["Explain in detail", "Only when you ask for it. Goes through the whole letter point by point, shows what such a letter normally answers, and lists what was not found or not explained.", "AI model, then code"],
 ];
 const PHASES = [
   ["1. Proof", "January 2027", "Does Helo read real letters reliably enough? This workbench answers that."],
@@ -25,7 +26,7 @@ export async function how(app) {
       h("ol", { class: "how" }, STEPS.map(([name, text, who]) => h("li", {}, h("strong", {}, name), h("p", {}, text), h("span", {}, tag(who)))))),
     h("div", { class: "columns" },
       h("section", { class: "panel" }, h("h2", {}, "Models"),
-        s.readers.length ? h("ul", { class: "list" }, s.readers.map((r) => h("li", {}, h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.version} · ${r.languages.map((l) => LANGUAGE[l]).join(", ")}`)),
+        s.readers.length ? h("ul", { class: "list" }, s.readers.map((r) => h("li", {}, h("div", {}, h("strong", {}, r.name), r.id === s.default_reader ? " reads every letter, unless you choose another one at the top" : null, h("div", { class: "small muted" }, `${r.version} · ${r.languages.map((l) => LANGUAGE[l]).join(", ")}`)),
           r.local ? mark("good", "On your computer or network") : mark("check", "Outside, no real letters")))) : h("p", {}, "No model was found."),
         h("details", {}, h("summary", {}, "Where Helo looked"), h("ul", { class: "list small" }, s.checked.map((c) => h("li", {}, c.name, h("span", { class: "muted" }, c.note))))),
         h("p", { class: "small muted" }, "Models downloaded with the Unsloth app appear by themselves. Helo loads them without a network connection, and the app can stay closed. Close a model in the app first if it is open there, because both together may not fit in memory. Ollama and LM Studio models appear while those programs run. For another computer in your network, set ", h("code", {}, "HELO_MODEL_SERVERS"), " to its numbered address.")),

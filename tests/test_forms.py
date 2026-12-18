@@ -217,3 +217,55 @@ def test_boxes_on_a_photo_without_any_tick_are_reported():
     form = "Beispiel GmbH\n03.12.2026\n1. Gab es Zeugen? X Ja ☐ Nein\n2. Gab es eine Prämie? ☒ Ja ☐ Nein\n3. Wie entstand es?\n☐ Zusammenstoß\n☐ Sturz\nMit freundlichen Grüßen"
     assert open_questions(form, "image") == ["1. Gab es Zeugen? X Ja", "3. Wie entstand es?"]
     assert open_questions(form, "file") == []  # there the boxes are drawn exactly, so an empty one is empty
+
+
+# --- Boxes that text recognition merged with the word beside them (found with hand-drawn ticks) ----------------
+
+def _word(text, x, w, y=0.5, h=0.016):
+    return {"text": text, "box": [x, y, w, h]}
+
+
+def _line(*words):
+    from helo.reading.forms import _union
+    return {"text": " ".join(w["text"] for w in words), "confidence": 1.0, "box": _union([w["box"] for w in words]), "words": list(words)}
+
+
+def _sign(sign, x, y=0.5015, w=0.018, h=0.013, corners=True):
+    return {"sign": sign, "box": [x, y, w, h], "corners": corners}
+
+
+def test_a_box_merged_with_its_word_is_kept_beside_another_box():
+    from helo.reading.forms import put_back
+    line = _line(_word("Corporation", 0.23, 0.1), _word("Partnership", 0.398, 0.12))
+    out = put_back([line], [_sign("☐", 0.2), _sign("☒", 0.4)], [])
+    assert out[0]["text"] == "☐ Corporation ☒ Partnership"
+
+
+def test_a_letter_in_a_heading_is_no_box():
+    from helo.reading.forms import put_back
+    heading, row = _line(_word("ONBOARDING", 0.25, 0.21, 0.1, 0.02)), _line(_word("Yes", 0.23, 0.04), _word("No", 0.33, 0.03))
+    signs = [_sign("☒", 0.257, 0.103), _sign("☐", 0.2), _sign("☒", 0.3)]
+    assert [l["text"] for l in put_back([heading, row], signs, [])] == ["ONBOARDING", "☐ Yes ☒ No"]
+    beside = [_sign("☒", 0.235, corners=False), _sign("☐", 0.2)]  # a round letter in the row of a box
+    assert put_back([_line(_word("Other", 0.23, 0.06))], beside, [])[0]["text"] == "☐ Other"
+
+
+def test_an_empty_box_read_as_a_letter_is_still_a_box():
+    from helo.reading.forms import put_back
+    line = _line(_word("U", 0.2, 0.018), _word("LLC", 0.23, 0.04))
+    assert put_back([line], [_sign("☐", 0.2)], [])[0]["text"] == "☐ LLC"
+    assert put_back([line], [_sign("☒", 0.2)], [])[0]["text"] == "U LLC"  # a field with a letter in it
+
+
+def test_signs_without_words_do_not_move_to_the_question():
+    from helo.reading.forms import put_back
+    line = _line(_word("Really?", 0.05, 0.1))
+    assert put_back([line], [_sign("☐", 0.2), _sign("☒", 0.3)], [])[0]["text"] == "Really? ☐ ☒"
+
+
+def test_letters_do_not_vouch_for_each_other():
+    """The "B" of a residence permit let the "D" of the next word pass as a box."""
+    from helo.reading.forms import put_back
+    line = _line(_word("Bewilligung", 0.1, 0.1), _word("B", 0.22, 0.018), _word("Damit", 0.25, 0.06))
+    for recognised in (True, False):
+        assert put_back([line], [_sign("☒", 0.22), _sign("☒", 0.251)], [], recognised)[0]["text"] == "Bewilligung B Damit"

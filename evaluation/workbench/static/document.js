@@ -3,7 +3,7 @@ import { cannotRead, startReading } from "./app.js";
 import { SETS, status } from "./documents.js";
 
 const memory = { id: null, tab: null, language: "en", depth: "brief" };
-const FACTS = { type: "Kind of letter", sender: "From", recipient: "To", printed_date: "Date of letter", posted_date: "Posted", amount: "Amount", deadline: "Deadline text", request: "Request", other_date: "Other date", choice: "Ticked", warning: "Warning" };
+const FACTS = { type: "Kind of letter", sender: "From", recipient: "To", printed_date: "Date of letter", posted_date: "Posted", amount: "Amount", deadline: "Deadline text", notice_period: "Notice period", request: "Request", other_date: "Other date", choice: "Ticked", warning: "Warning" };
 
 export async function documentView(app, id) {
   const s = app.state;
@@ -41,7 +41,7 @@ export async function documentView(app, id) {
   return [
     h("div", { class: "head" },
       h("div", {}, h("a", { href: "#/documents", class: "small" }, "All documents"), h("h1", {}, d.title || d.id),
-        h("div", { class: "row small muted" }, status(d), [d.id, LANGUAGE[d.language], d.arrival_date ? `arrived ${day(d.arrival_date)}` : "arrival date unknown"].join(" · "), d.invented && tag("Invented"), d.set === "final" && tag("Final test"))),
+        h("div", { class: "row small muted" }, status(d), [d.id, LANGUAGE[d.language], d.arrival_date ? `arrived ${day(d.arrival_date)}` : "arrival date unknown"].join(" · "), d.invented && tag("Invented"), d.set === "final" && tag("Final test"), d.set === "household" && tag("My letters"))),
       h("div", { class: "row" }, why ? h("span", { class: "small muted" }, why) : null,
         d.state === "locked" ? unlock(app, d) : h("button", { class: d.reading ? "" : "main", disabled: !!why || d.state === "reading", title: why, onclick: guard(async () => {
           if (!d.label && !d.reading && !(await ask("Read before writing the answers?", "Once you have seen Helo's result, your answers are no longer independent. This letter will then be left out of the score.", "Read anyway"))) return;
@@ -66,7 +66,7 @@ function understood(app, d, point) {
     h("p", {}, "Nothing is wrong with this letter. Helo keeps some letters unread until the end, to see how well it reads letters it was never improved on."),
     h("p", {}, "Want to see the result now? Unlock it. Then it is used for testing and improving instead, and no longer counts in the final test."),
     h("div", {}, unlock(app, d)));
-  if (!r) return h("div", { class: "panel" }, h("h2", {}, d.state === "reading" ? "Helo is reading this letter" : "Not read yet"), h("p", { class: "muted" }, d.state === "reading" ? "The result appears here by itself, usually within half a minute." : d.label ? "The answers are ready. Let Helo read the letter and compare." : "Write the correct answers first, then let Helo read it."));
+  if (!r) return h("div", { class: "panel" }, h("h2", {}, d.state === "reading" ? "Helo is reading this letter" : "Not read yet"), h("p", { class: "muted" }, d.state === "reading" ? "The result appears here by itself, after about a minute for a short letter." : d.label ? "The answers are ready. Let Helo read the letter and compare." : "Write the correct answers first, then let Helo read it."));
   if (r.error) return [h("div", { class: "notice bad" }, h("strong", {}, "Helo could not read this letter"), h("p", {}, r.error)), flow(r)];
 
   const warnings = r.facts.filter((f) => f.kind === "warning");
@@ -77,7 +77,7 @@ function understood(app, d, point) {
     const row = h("button", { class: "fact", type: "button", disabled: !f.page, onclick: () => choose(f, row) },
       h("span", { class: "muted" }, f.kind === "amount" ? words.amount_kinds[f.detail] ?? "Amount" : FACTS[f.kind]),
       h("span", {}, f.kind === "request" ? null : h("b", { dir: "auto" }, value ?? "Not found"),
-        ["deadline", "request", "other_date", "choice"].includes(f.kind) ? h("span", { class: "quote", dir: "auto" }, ["other_date", "choice"].includes(f.kind) ? f.detail : f.source_text || f.value) : null),
+        ["deadline", "request", "other_date", "choice", "notice_period"].includes(f.kind) ? h("span", { class: "quote", dir: "auto" }, ["other_date", "choice"].includes(f.kind) ? f.detail : f.source_text || f.value) : null),
       f.certain ? mark("good", f.page ? `Page ${f.page}${f.twice ? ", read twice" : ""}` : "Confirmed") : mark("check", "Please check"),
       f.reasons.length ? h("span", { class: "why small muted" }, f.reasons.join(" ")) : null);
     return row;
@@ -121,6 +121,29 @@ function covered(x, pages) {
   return x.pages.length > 1 ? h("p", { class: "small muted" }, `Based on all ${x.pages.length} pages${x.parts > 1 ? `, read in ${x.parts} parts. Less important points may be missing` : ""}.`) : null;
 }
 
+// What such a letter normally answers. The answers are points from below or lines of the letter, never new text.
+function answered(x, l, show) {
+  if (!x.questions?.length) return null;
+  const points = x.sections.flatMap((s) => s.points), open = x.questions.filter((q) => q.state.startsWith("not")).length;
+  const text = { lang: l, dir: l === "ar" ? "rtl" : "ltr" };
+  const reply = {
+    explained: (q) => q.points.map((i) => h("div", text, points[i].text, " ", show(points[i]), points[i].doubts.length ? [" ", mark("check", "Please check")] : null)),
+    in_letter: (q) => [h("div", { class: "small muted" }, "Not explained below, but the letter says:"), ...q.quotes.map((p) => h("div", {}, h("span", { class: "quote", dir: "auto" }, p.source_text), " ", show(p)))],
+    not_found: () => h("div", { class: "small" }, mark("check", "Not found"), " Helo did not find this. The letter may still say it."),
+    not_checked: () => h("div", { class: "small" }, mark("check", "Not checked"), " Helo could not look this up in the whole letter."),
+  };
+  // Questions with the same answer stand together, so that it is shown once.
+  const groups = new Map();
+  for (const q of x.questions) {
+    const key = q.state === "explained" ? q.points.join() : q.state === "in_letter" ? q.question : q.state;
+    groups.set(key, [...(groups.get(key) ?? []), q]);
+  }
+  return h("section", { class: "topic asked" }, h("h3", {}, "What such a letter normally answers"),
+    h("p", { class: "small muted" }, `Questions for: ${x.kind}. ${open ? `${open} of ${x.questions.length} without an answer.` : "All answered."}`),
+    h("dl", {}, [...groups.values()].sort((a, b) => a[0].state.startsWith("not") - b[0].state.startsWith("not"))
+      .map((qs) => h("div", {}, qs.map((q) => h("dt", {}, q.question)), h("dd", {}, reply[qs[0].state](qs[0]))))));
+}
+
 // Every point can be shown in the letter. What Helo left out is listed, so that a gap cannot be overlooked.
 function detailed(app, d, r, l, point) {
   const kept = r.detailed?.[l], x = kept?.error ? null : kept, job = app.state.jobs.find((j) => j.document === d.id && j.detail === l);
@@ -140,6 +163,8 @@ function detailed(app, d, r, l, point) {
     x.problems.length ? h("div", { class: "notice check small" }, h("ul", {}, x.problems.map((p) => h("li", {}, p)))) : null,
     h("div", { class: "text strong", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, x.deadlines.map((t) => h("p", {}, t))),
     x.left_out.length ? h("div", { class: "notice check small" }, h("p", {}, `Helo could not explain everything on page ${x.left_out.join(", ")}. Please read it yourself.`)) : null,
+    answered(x, l, show),
+    x.questions?.length ? h("h3", {}, "Everything, point by point") : null,
     ...x.sections.map((s) => h("section", { class: "topic", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, s.title && h("h3", {}, s.title),
       h("ul", {}, s.points.map((p) => h("li", {}, h("span", {}, p.text, " ", show(p)),
         p.doubts.length ? h("div", { class: "flag small", lang: "en", dir: "ltr" }, mark("check", "Please check"), " ", p.doubts.join(" ")) : null))))),
@@ -167,6 +192,10 @@ function explanation(app, d, r, point) {
     });
     box.replaceChildren(...[
       h("div", { class: "text", lang: l, dir: l === "ar" ? "rtl" : "ltr" }, e.missing ? h("p", { class: "muted", dir: "ltr", lang: "en" }, e.missing) : [h("p", {}, e.summary), h("p", {}, e.request)], e.deadlines.map((t) => h("p", {}, t))),
+      e.important ? h("div", {}, h("h3", {}, "What one needs to know"), e.important.points.length ? h("ul", { class: "points" }, e.important.points.map((p) => h("li", {}, h("span", { lang: l, dir: l === "ar" ? "rtl" : "ltr" }, p.text), " ",
+        h("button", { class: "plain small", disabled: !p.page, onclick: () => point(p) }, `Page ${p.page}`), h("span", { class: "small muted" }, ` ${app.state.words.important?.[p.kind] ?? ""}`),
+        p.doubts.length ? h("div", { class: "flag small" }, mark("check", "Please check"), " ", p.doubts.join(" ")) : null))) : h("p", { class: "muted" }, "No points found."),
+        e.important.left_out.length ? h("p", { class: "small muted" }, `Page ${e.important.left_out.join(", ")} could not be searched for this.`) : null) : null,
       e.missing ? null : covered(r.explained, d.pages.length),
       e.problems?.length ? h("div", { class: "notice check small" }, h("ul", {}, e.problems.map((p) => h("li", {}, p)))) : null,
       e.missing ? null : h("div", { class: "row small" }, h("span", {}, "Is this correct and complete?"),
@@ -242,7 +271,7 @@ function answers(app, d) {
 function manage(app, d) {
   if (d.sample) return h("div", { class: "panel" }, h("h2", {}, "Invented sample"), h("p", {}, "It belongs to the project and cannot be changed or deleted here."), dates(d));
   const title = h("input", { value: d.title ?? "" }), language = select(Object.entries(LANGUAGE), d.language), arrived = h("input", { type: "date", value: d.arrival_date ?? "" }),
-    served = h("input", { type: "date", value: d.served_date ?? "" }), set = select(SETS, d.set, { disabled: !!d.reading }),
+    served = h("input", { type: "date", value: d.served_date ?? "" }), set = select(d.set === "household" ? [["household", "My letters, not part of the test"], ...SETS] : SETS, d.set, { disabled: !!d.reading }),
     redacted = check("All personal details are blacked out", d.redacted, {}, "Only then may an outside service read it.");
   return [
     h("section", { class: "panel" }, h("form", { onsubmit: guard(async (e) => {

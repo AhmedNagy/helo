@@ -29,6 +29,8 @@ Build a tool that reads documents and is scored against the known answers. It ha
 - [x] Score against answers, and keep the final test documents unread until the end
 - [x] Workbench, and invented samples in three languages
 - [ ] Confirm the [targets](evaluation.md#targets)
+- [x] A simple page for everyday use, kept apart from the test ([D36](decisions.md))
+- [x] What one needs to know besides deadlines, also from documents that are no letters ([D40](decisions.md))
 - [x] A local model that reads Arabic, compared with the built-in one
 - [ ] A small model on the PC, and an EU service on invented letters only
 - [ ] Improve on the 40 development documents

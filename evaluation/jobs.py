@@ -126,5 +126,6 @@ def explain_more(store: Store, document: Document, reader: Reader, language: str
         console.now(None)
     points = sum(len(s["points"]) for s in detail["sections"])
     doubts = sum(bool(p["doubts"]) for s in detail["sections"] for p in s["points"])
-    console.say(f"{document.id}  Done in {duration(detail['seconds'])}, {points} points, {doubts} to check, {len(detail['missed'])} lines not explained")
+    console.say(f"{document.id}  Done in {duration(detail['seconds'])}, {points} points, {doubts} to check, {len(detail['missed'])} lines not explained, "
+                f"{sum(q['state'].startswith('not') for q in detail['questions'])} of {len(detail['questions'])} usual questions without an answer")
     return detail

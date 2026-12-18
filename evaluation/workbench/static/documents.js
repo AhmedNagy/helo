@@ -66,7 +66,7 @@ function table(s, list) {
       const x = soonest(d), v = d.state === "read" && VERDICT[d.result.verdict];
       return h("tr", { onclick: (e) => { if (!e.target.closest("a") && !getSelection().toString()) location.hash = `#/document/${d.id}`; } },
         h("td", {}, h("a", { href: `#/document/${d.id}` }, d.title || d.id),
-          h("div", { class: "row small muted", style: { gap: "6px" } }, d.id, d.invented && tag("Invented"), d.set === "final" && tag("Final test"))),
+          h("div", { class: "row small muted", style: { gap: "6px" } }, d.id, d.invented && tag("Invented"), d.set === "final" && tag("Final test"), d.set === "household" && tag("My letters"))),
         h("td", {}, LANGUAGE[d.language]), h("td", {}, status(d)),
         h("td", {}, d.result?.type ? s.words.types[d.result.type].replace(/ \(.*/, "") : h("span", { class: "muted" }, "–")),
         h("td", { class: "num", style: { "white-space": "nowrap" } }, x ? [day(x.date), h("div", { class: "small muted" }, x.certain ? "" : "uncertain")] : h("span", { class: "muted" }, d.state === "read" ? "None found" : "–")),

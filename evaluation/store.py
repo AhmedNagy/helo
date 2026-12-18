@@ -29,7 +29,9 @@ TARGET_TOTAL, TARGET_DEVELOPMENT, TARGET_FINAL = 110, 40, 70
 MAX_FILE = 40 * 1024 * 1024
 
 _ID = re.compile(r"[a-z]{1,3}(?:-[a-z]{2})?-\d{2,4}")
-_META = {"title", "language", "set", "invented", "redacted", "arrival_date", "served_date"}
+_META = {"title", "language", "set", "invented", "redacted", "arrival_date", "served_date", "done", "confirmed"}
+SETS = ("development", "final", "household")  # "household": added on the simple page. Read at once, and never part of the test
+_DEADLINE = re.compile(r"[a-z]{2,12}:(?:\d{4}-\d{2}-\d{2})?")
 
 
 class StoreError(ValueError):
@@ -113,13 +115,24 @@ class Document:
     def readings(self) -> list[Path]:
         return sorted((self.work / "readings" / self.id).glob("*.json"))
 
-    def reading(self, reader: str | None = None) -> dict | None:
-        """The newest result, optionally of one reader."""
+    def shown(self, preferred: str) -> dict | None:
+        """For the simple page: the newest result of the preferred model that worked, or else of any model."""
         for path in reversed(self.readings()):
             result = json.loads(path.read_text(encoding="utf-8"))
-            if reader is None or result["reader"]["id"] == reader:
+            if result["reader"]["id"] == preferred and not result["error"]:
                 return result | {"name": path.stem}
-        return None
+        return self.reading()
+
+    def reading(self, reader: str | None = None) -> dict | None:
+        """The newest result of one reader. Of any reader: the newest that worked, so that a failed second reading hides nothing."""
+        failed = None
+        for path in reversed(self.readings()):
+            result = json.loads(path.read_text(encoding="utf-8"))
+            if reader is None and result["error"]:
+                failed = failed or result | {"name": path.stem}
+            elif reader is None or result["reader"]["id"] == reader:
+                return result | {"name": path.stem}
+        return failed
 
     def newest_by_reader(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -276,7 +289,14 @@ class Store:
                 out[key] = out[key] is True
         if "title" in out:
             out["title"] = str(out["title"]).strip()[:120]
-        if out.get("set", "final") not in ("development", "final") or out.get("language", "de") not in LANGUAGES:
+        if "done" in out:
+            out["done"] = out["done"] is True
+        if "confirmed" in out:
+            # What the user said about a date: which deadline Helo showed, and the date that counts. Helo's own date stays in the reading.
+            if not isinstance(out["confirmed"], dict) or len(out["confirmed"]) > 40 or not all(_DEADLINE.fullmatch(str(k)) for k in out["confirmed"]):
+                raise StoreError("This deadline is not known.")
+            out["confirmed"] = {k: _iso(v, "The date") for k, v in out["confirmed"].items() if v}
+        if out.get("set", "final") not in SETS or out.get("language", "de") not in LANGUAGES:
             raise StoreError("Unknown language or set.")
         return out
 

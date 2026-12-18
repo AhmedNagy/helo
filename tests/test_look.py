@@ -138,3 +138,13 @@ def test_two_options_read_as_one_are_told_apart():
 def test_an_overlooked_tick_is_no_contradiction():
     found = choices(read(FORM, PLAIN, ("Reparatur", "all boxes empty"))[0])
     assert found["Wurde eine Reparatur bezahlt", "Ja"][:2] == (True, False)
+
+
+def test_the_same_strip_copied_for_every_number_is_no_second_reading():
+    """Qwen once answered "number: 1 text: Berlin, 01.08.2026" for each strip, and Helo took it for a contradiction."""
+    from helo.reading.look import _ECHO, _of_another_line
+    own, others = "Bitte überweisen Sie 315,64 EUR", ["Berlin, 01.08.2026"]
+    said = _ECHO.sub("", "number: 1 text: Berlin, 01.08.2026")
+    assert said == "Berlin, 01.08.2026" and _of_another_line(said, own, others)
+    assert not _of_another_line("Bitte überweisen Sie 375,64 EUR", own, others)  # a different digit is a real contradiction
+    assert not _of_another_line("01.09.2026", own, others) and not _of_another_line("something else", own, others)

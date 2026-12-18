@@ -44,7 +44,7 @@ export function day(iso, weekday = false) {
 export function daysLeft(iso) {
   const now = new Date(); now.setHours(12, 0, 0, 0);
   const n = Math.round((new Date(iso + "T12:00") - now) / 864e5);
-  return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 0 ? `in ${n} days` : n === -1 ? "yesterday" : `${-n} days ago`;
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 700 ? `in about ${Math.round(n / 365)} years` : n > 100 ? `in about ${Math.round(n / 30.4)} months` : n > 0 ? `in ${n} days` : n === -1 ? "yesterday" : `${-n} days ago`;
 }
 
 export function segments(options, current, choose, label) {

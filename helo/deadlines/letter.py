@@ -114,8 +114,9 @@ def deadlines_for_letter(letter_type: str, dates: Dates, stated: list[Stated], *
         if same:
             i = unique.index(same[0])
             unique[i] = _merge(same[0], by_rule, rule_id)
-        elif letter_type == "official_decision":
-            if not sue:
+        elif letter_type in ("official_decision", "tax_notice"):
+            # The short period only starts if the letter explains how to object (AO § 356, VwGO § 58, SGG § 66).
+            if not sue or letter_type == "tax_notice":
                 by_rule.outcome.certain = False
                 by_rule.outcome.reasons.insert(0, "Helo found no instructions on how to object (Rechtsbehelfsbelehrung) in the letter.")
                 unique.append(by_rule)

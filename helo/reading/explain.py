@@ -29,6 +29,7 @@ _LAST_DAY = {
     "agree": ("Letzter Tag, um zuzustimmen oder nicht", "Last day to agree or not (Zustimmung)", "آخر يوم للموافقة أو عدمها (Zustimmung)"),
     "reply": ("Laut Brief zu antworten bis", "The letter asks for a reply by", "تطلب الرسالة الرد حتى"),
     "appear": ("Termin", "Appointment (Termin)", "الموعد (Termin)"),
+    "expire": ("Gültig bis, oder endet am", "Valid until, or ends on", "صالح حتى، أو ينتهي في"),
     "other": ("Datum im Brief", "Date in the letter", "تاريخ مذكور في الرسالة"),
 }
 _UNSURE = (" Nicht sicher, bitte prüfen.", " Not certain, please check.", " غير مؤكد، يرجى التحقق.")
@@ -39,6 +40,8 @@ _NONE = ("Helo hat in diesem Brief keine Frist gefunden. Das heißt nicht, dass 
 NO_REQUEST = ("Helo hat keine klare Aufforderung in diesem Brief gefunden. Bitte selbst nachsehen.",
               "Helo found no clear request in this letter. Please check it yourself.",
               "لم يجد Helo طلباً واضحاً في هذه الرسالة. يرجى التحقق بنفسك.")
+# Models like to end with a request, such as "to sign the contract", although the document has none.
+UNBACKED = "Helo found no sentence in the document that asks for this."
 _UNREVIEWED = ("Nach einer Regel berechnet, die noch nicht anwaltlich geprüft ist.",
                "Calculated with a rule that no lawyer has reviewed yet.",
                "حُسب وفق قاعدة لم يراجعها محامٍ بعد.")
@@ -85,14 +88,28 @@ def facts_for_model(checked: dict, long: bool = False) -> str:
         amounts = [f for f in amounts if f["detail"] in _AMOUNT_ORDER[:3]]
     rows += [f"- {AMOUNT_KINDS.get(f['detail'], 'Amount')}: {f['value']}" for f in amounts[:10]]
     rows += [f"- Ticked in the form: {f['detail']} {f['value']}".replace("  ", " ") for f in certain if f["kind"] == "choice"][:15]
-    rows += [f"- Possible action: {ACTIONS[d['action']]}" for d in checked["deadlines"]]
+    rows += [f"- Possible action: {ACTIONS[d['action']]}" for d in checked["deadlines"] if d["action"] != "other"]
     return "\n".join(rows)
 
 
 _ADVICE = re.compile(r"\byou should\b|\bwe recommend\b|\bit is (?:best|advisable)\b|\bsie sollten\b|\bsollten sie\b(?! fragen)|empfehlen|ratsam|ننصح|يُنصح|ينبغي عليك", re.I)
 _NOTHING_DUE = re.compile(r"nothing is due|no action|asks? (?:you )?(?:for|to do) nothing|(?:don't|do not) (?:need|have) to (?:do|react)|nichts (?:zu )?(?:tun|unternehmen)"
                           r"|kein(?:en)? handlungsbedarf|um nichts|keine (?:aktion|handlung)|müssen nicht(?:s)? (?:reagieren|tun)|لا يلزم|ليس عليك", re.I)
+_ASKS_NOTHING = re.compile(_NOTHING_DUE.pattern + r"|\basks? nothing\b|(?:does|do|did) not (?:ask|request|require|contain|make)\b|\bno (?:\w+ )?(?:request|response|reply)\b|nothing (?:to do|is (?:asked|required))"
+                           r"|bittet (?:um|zu) nichts|keine (?:\w+ )?(?:bitte|aufforderung)|لا تطلب|لا يوجد طلب", re.I)
+# "It is purely informational" asks for nothing either, and sounds like an all-clear.
+_ASKS_SOMETHING = {
+    "en": re.compile(r"\b(?:ask|request|want|order|requir|demand|invit|remind|urge|need|must|has to|have to|please|can|may|could|expect|tell|warn|offer|advis|recommend|instruct)", re.I),
+    "de": re.compile(r"bitte|forder|verlang|möcht|will\b|soll|muss|müss|kann|könn|darf|dürf|erinner|lädt|einlad|warn|rät|empf", re.I),
+    "ar": re.compile(r"طلب|يرج|يجب|ينبغ|يمكن|تدعو|يدعو|تذك|يذك|تحذ|يحذ|نرجو|عليك"),
+}
 _MONEY = re.compile(r"[\d٠-٩][\d٠-٩.,٫٬]*\s?(?:€|euro?\b|eur\b|يورو)|(?:€|£|\$)\s?\d[\d.,]*", re.I)
+
+
+def request_or_gap(request: str, language: str) -> str:
+    """Without the sentences that say that nothing is asked. A model must not conclude that, because a family would rely on it."""
+    kept = [s for s in re.split(r"(?<=[.!?؟])(?<!\d\.)\s+", request.strip()) if s and not _ASKS_NOTHING.search(s)]
+    return " ".join(kept) if _ASKS_SOMETHING[language].search(" ".join(kept)) else NO_REQUEST[ORDER.index(language)]
 
 
 def problems(answer: dict, letter: str, language: str, facts: list[dict] = ()) -> list[str]:

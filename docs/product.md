@@ -10,6 +10,8 @@ Letters, contracts and official notices arrive in a language and style many peop
 
 **Understand every letter, and act on it in time.**
 
+Deadlines are the most urgent part of that, but only a part. Many documents have none and still matter: a recall that warns of a fire, an identity card that runs out, a contract that ends by itself, a bank that starts charging a fee. Helo says what somebody really needs to know, with or without a date ([D40](decisions.md)).
+
 This is an aim, not a guarantee. Helo can be wrong, and it only knows the documents it receives. Product text and marketing must not promise that nothing will be missed.
 
 ## Who it is for
@@ -35,7 +37,7 @@ Three separate choices:
 
 | Document language | What Helo does at launch |
 |---|---|
-| German | Explain, find deadlines, describe the next step the letter asks for |
+| German | Explain, say what one needs to know, find deadlines, describe the next step the letter asks for |
 | English | Explain, file, find dates. Legal deadlines only once tested |
 | Arabic | File, summarise, extract key details. The user always confirms them |
 
