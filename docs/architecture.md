@@ -82,7 +82,153 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 | `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
 | `samples/` | Invented letters, their answers, and the script that draws them |
 
-How the rules in [AGENTS.md](../AGENTS.md) are kept:
+### The parts on one Mac
+
+Colours: blue is ordinary code, orange is the AI model, grey is a separate helper process, red is what real letters never reach.
+
+```mermaid
+flowchart TB
+  B1["Browser on the Mac"]
+  B2["Phone or laptop in the home network<br/>types an access code"]
+
+  subgraph mac["One Mac, works offline"]
+    CLI["Command line<br/>helo-eval read, score"]
+    S["Workbench server<br/>/ the test workbench<br/>/letters My letters"]
+    J["Job queue<br/>one letter at a time"]
+    P["Reading pipeline<br/>helo/reading"]
+    ST[("Store<br/>samples/ and .helo-work/<br/>private folder ~/Helo-private")]
+    O["File opener render.py<br/>separate process"]
+    V["Apple text recognition<br/>separate process, photos"]
+    R["Deadline rules and calendar<br/>helo/deadlines, no AI"]
+    U["Qwen in Unsloth's Python<br/>separate process<br/>sandbox without network"]
+  end
+
+  X["Hosted models<br/>invented or redacted<br/>documents only"]
+
+  B1 --> S
+  B2 -->|"only with --network"| S
+  S --> J --> P
+  CLI --> P
+  S <--> ST
+  P --> ST
+  P --> O & V & R
+  P <-->|"text through a pipe"| U
+  P -.-x|"check_allowed refuses real letters"| X
+
+  classDef code fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef model fill:#ffedd5,stroke:#c2410c,color:#0f172a
+  classDef apart fill:#f1f5f9,stroke:#64748b,color:#0f172a
+  classDef never fill:#fee2e2,stroke:#b91c1c,color:#0f172a,stroke-dasharray:4 3
+  class S,J,P,R,CLI code
+  class U model
+  class O,V apart
+  class X never
+```
+
+- The server, the queue and the pipeline run in one Python program. Files are opened, photos recognised and the model run in separate processes, so a broken file or a crash cannot take Helo down, and the model has no network.
+- The command line runs the same pipeline without the server.
+- Only one model fits in memory, so the queue reads one letter at a time.
+
+### Reading one letter
+
+`read_document` in `pipeline.py` runs these five steps. Each is shown in the workbench with its time and a short note.
+
+```mermaid
+flowchart LR
+  F["Uploaded file<br/>PDF, photo or scan"]
+
+  subgraph s1["1 · Read the pages"]
+    direction TB
+    A1["Open it in a separate process<br/>render.py"] --> A2["Keep only text a person can see,<br/>report hidden text"]
+    A2 --> A3{"Text in<br/>the file?"}
+    A3 -->|"no, a picture"| A4["Apple text recognition"]
+    A3 -->|"yes"| A5
+    A4 --> A5["Answers back beside their questions<br/>rows.py, forms.py"]
+  end
+
+  subgraph s2["2 · Extract facts"]
+    direction TB
+    B1["The model copies words:<br/>type, sender, dates, amounts,<br/>deadline passages, requests<br/>extract.py"]
+  end
+
+  subgraph s3["3 · Check facts"]
+    direction TB
+    C1["Find each copied word in the letter,<br/>read dates and amounts by code<br/>check.py"]
+    C1 --> C2["Search for deadline passages<br/>the model missed"]
+    C2 --> C3["Pictures only: the model reads<br/>digits and ticks again<br/>look.py"]
+    C3 --> C4{"Both readings<br/>agree?"}
+    C4 -->|"yes"| C6["Certain"]
+    C4 -->|"no"| C5["Uncertain"]
+  end
+
+  subgraph s4["4 · Calculate deadlines"]
+    direction TB
+    D1["Rule + arrival date + calendar:<br/>weekends, holidays, month ends<br/>helo/deadlines"]
+    D1 --> D2["Uncertain: the earlier date,<br/>and the user is asked"]
+  end
+
+  subgraph s5["5 · Explain"]
+    direction TB
+    E1["The model writes a summary<br/>and what is asked<br/>explain.py"]
+    E1 --> E2["Code checks it: numbers stand<br/>in the letter, no advice,<br/>no all-clear"]
+    E2 --> E4["Important points: the model<br/>names lines, code checks them<br/>important.py"]
+    E3["Deadline sentences<br/>written by code"]
+  end
+
+  SV[("Reading saved with<br/>model and pipeline version")]
+  G["On request: detailed explanation<br/>and usual questions<br/>deep.py, questions.py"]
+
+  F --> s1 --> s2 --> s3 --> s4 --> s5 --> SV -.-> G
+
+  classDef code fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef model fill:#ffedd5,stroke:#c2410c,color:#0f172a
+  classDef apart fill:#f1f5f9,stroke:#64748b,color:#0f172a
+  class A2,A3,A5,C1,C2,C4,C5,C6,D1,D2,E2,E3 code
+  class B1,C3,E1,E4,G model
+  class A1,A4 apart
+```
+
+The model only copies words, names lines or writes prose. Every date, amount, tick and deadline that Helo shows as certain comes from code. The [rules below](#how-the-rules-in-agentsmd-are-kept) say how each step keeps that promise.
+
+### From upload to answer
+
+What happens when someone uses the simple page. The workbench works the same way.
+
+```mermaid
+sequenceDiagram
+  actor U as Person
+  participant W as Browser
+  participant S as Workbench server
+  participant Q as Job queue
+  participant P as Pipeline
+  participant M as Qwen in its sandbox
+  participant F as Store
+
+  U->>W: Add a letter
+  W->>S: POST /api/documents
+  S->>F: Save the files and details
+  U->>W: Explain this letter
+  W->>S: POST /api/read
+  S->>S: check_allowed: real letters only to local models
+  S->>Q: Queue it
+  par Reading in the background
+    Q->>P: read_document
+    P->>M: Text of the letter, through a pipe, several times
+    M-->>P: Answers in a fixed structure
+    P->>F: Save the reading
+  and The browser asks every 1.5 seconds
+    W->>S: GET /api/state
+    S-->>W: Step and progress
+  end
+  W->>S: GET /api/documents/{id}
+  S-->>W: Explanation, deadlines, what to check
+  W-->>U: Shows it beside the pages
+  U->>W: Confirm or change a date
+  W->>S: PATCH /api/documents/{id}
+  S->>F: Stored beside Helo's reading, which stays as it was
+```
+
+### How the rules in [AGENTS.md](../AGENTS.md) are kept
 
 - **The model only copies words.** Code finds those words in the letter, reads dates and amounts from them, and marks everything else uncertain.
 - **Helo reads only what a person can see.** A PDF can hide text that is white, tiny or beside the page, to give orders to an AI model. `render.py` compares every word with the picture of the page, leaves out what is invisible, and reports it.
