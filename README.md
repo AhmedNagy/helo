@@ -4,7 +4,7 @@ Helo helps families understand their paperwork and act on it in time.
 
 You photograph a letter or upload a document. Helo explains in German, English or Arabic who sent it, what they want and by when, and what else you need to know, shows you where in the document it found that, and reminds you before the deadline.
 
-**Status (18 December 2026): [Phase 2](docs/roadmap.md#phase-2-first-version) has started**, the first version for one household. Its foundation is built: a PostgreSQL database that keeps households apart, a queue that survives restarts, and the family app in React. Login comes next. The proof of Phase 1 is not finished: Helo reads invented and public test letters well, but the test with the owner's real letters is still to come and runs alongside.
+**Status (18 December 2026): [Phase 2](docs/roadmap.md#phase-2-first-version) has started**, the first version for one household. Its foundation is built: a PostgreSQL database that keeps households apart, a queue that survives restarts, and the family app in React, with sign-in and an encrypted connection for phones at home. The proof of Phase 1 is not finished: Helo reads invented and public test letters well, but the test with the owner's real letters is still to come and runs alongside.
 
 ## Try it
 
@@ -30,19 +30,26 @@ The first version for households. It needs [Postgres.app](https://postgresapp.co
 uv run helo setup
 ```
 
-Once: creates the database, its tables and a household called Home. Then build the interface and start the app:
+Once: creates the database, its tables and a household called Home. Give yourself a password, then build the interface:
+
+```bash
+uv run helo user password YOUR-NAME
+```
+
 
 ```bash
 cd web && npm install && npm run build && cd ..
 ```
 
 ```bash
-uv run helo serve
+uv run helo serve --network
 ```
 
-Open [localhost:8400](http://localhost:8400). It reads letters in the background with the same model as the workbench. Until the login step is built, it answers this computer only.
+It reads letters in the background with the same model as the workbench. The terminal shows the address, such as `https://my-mac.local:8400`, and a QR code. The first time, each phone opens the QR code's plain page and installs Helo's certificate, once; the page shows how on iPhone and Android. Without `--network`, Helo answers this computer only, at [localhost:8400](http://localhost:8400).
 
-To bring over the letters of “My letters” from the workbench, run `uv run helo import-letters`. Nothing in the workbench changes. To try the app with the invented samples instead, run `uv run helo import-letters --demo` and `uv run helo serve --household Demo`.
+Add the rest of the family with `uv run helo user add NAME --name "Their name"`, then give each a password.
+
+To bring over the letters of “My letters” from the workbench, run `uv run helo import-letters`. Nothing in the workbench changes. To try the app with the invented samples instead, run `uv run helo import-letters --demo` and `uv run helo serve --as demo`, which opens the Demo household on this computer without signing in.
 
 ## Where to start
 

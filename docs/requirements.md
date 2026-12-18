@@ -50,7 +50,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R21** The user can correct any detail. Corrections are stored with the original value. In the family app every change is kept with the value before it, and that history cannot be changed (since 18 December 2026).
 - **R22** The user can export everything: original files plus data in an open format.
 - **R23** The user can delete a document or the whole household, including derived data. Backups expire within a stated time.
-- **R24** Access requires a login. Data of one household is never visible to another.
+- **R24** Access requires a login. Data of one household is never visible to another. In the family app since 19 December 2026: each person signs in with a password, and sees and signs out their devices in the settings ([D60](decisions.md)).
 
 ## Quality
 

@@ -1,11 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { ApiError, SIGNED_OUT } from "./api";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router";
 import { browserLang, useWords, WordsProvider } from "./i18n";
 import { AddLetter } from "./pages/AddLetter";
 import { Home } from "./pages/Home";
 import { LetterPage } from "./pages/Letter";
 import { Settings } from "./pages/Settings";
+import { SignIn } from "./pages/SignIn";
 import { useMe } from "./queries";
 import { ToastProvider } from "./ui";
 
@@ -24,17 +26,25 @@ export function App({ client = makeClient() }: { client?: QueryClient }) {
 }
 
 function Language() {
-  const me = useMe().data;
+  const { data: me, error } = useMe();
+  const client = useQueryClient();
+  useEffect(() => {
+    // A session can end anywhere: signed out on another device, or unused for 90 days.
+    const ended = () => client.invalidateQueries({ queryKey: ["me"] });
+    window.addEventListener(SIGNED_OUT, ended);
+    return () => window.removeEventListener(SIGNED_OUT, ended);
+  }, [client]);
+  const signedOut = error instanceof ApiError && error.status === 401;
   return (
     <WordsProvider lang={me?.user.language ?? browserLang()}>
       <ToastProvider>
-        <Layout />
+        <Layout signedOut={signedOut} />
       </ToastProvider>
     </WordsProvider>
   );
 }
 
-function Layout() {
+function Layout({ signedOut }: { signedOut: boolean }) {
   const { t } = useWords();
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
@@ -49,16 +59,16 @@ function Layout() {
       <a className="skip" href="#main">{t.skip}</a>
       <header id="top">
         <Link className="brand" to="/"><img src="/icon.svg" alt="" width={22} height={22} />Helo</Link>
-        <nav aria-label="Helo"><Link to="/settings">{t.settings}</Link></nav>
+        {signedOut ? null : <nav aria-label="Helo"><Link to="/settings">{t.settings}</Link></nav>}
       </header>
       <main id="main" ref={main} tabIndex={-1} className={wide ? "wide" : undefined}>
-        <Routes>
+        {signedOut ? <SignIn /> : <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/add" element={<AddLetter />} />
           <Route path="/letters/:id" element={<LetterPage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Home />} />
-        </Routes>
+        </Routes>}
       </main>
     </>
   );

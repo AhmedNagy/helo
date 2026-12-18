@@ -61,7 +61,7 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Rebuild the invented samples | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
 | Set up the family app's database | `uv run helo setup` (needs Postgres.app) |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
-| Run the family app with the Demo household | `uv run helo serve --household Demo` after `npm run build` in `web/` |
+| Run the family app with the Demo household | `uv run helo serve --as demo` after `npm run build` in `web/`. This computer only, without signing in |
 | Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173 |
 | Test the interface | `npm test` and `npm run check` in `web/` |
 

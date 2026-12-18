@@ -68,3 +68,39 @@ def first_user(household: UUID, url: str | None = None) -> dict:
     if not user:
         raise DatabaseError("This household has no user yet.")
     return user
+
+
+def user(login: str, url: str | None = None) -> dict:
+    with _connect(url) as conn:
+        found = conn.execute("""SELECT u.id, u.login, u.name, u.household_id, h.name AS household_name, u.disabled_at IS NOT NULL AS disabled
+                                  FROM users u JOIN households h ON h.id = u.household_id WHERE u.login = %s""", [login.strip().lower()]).fetchone()
+    if not found:
+        raise DatabaseError(f"Nobody signs in as {login}.")
+    return found
+
+
+def add_user(household: UUID, login: str, name: str, language: str = "en", is_admin: bool = False, url: str | None = None) -> UUID:
+    login = login.strip().lower()
+    if not _LOGIN.fullmatch(login):
+        raise DatabaseError("A sign-in name uses small letters, digits and . _ @ - only.")
+    with _connect(url) as conn, conn.transaction():
+        if conn.execute("SELECT 1 FROM users WHERE login = %s", [login]).fetchone():
+            raise DatabaseError(f"The sign-in name {login} is taken.")
+        return conn.execute("INSERT INTO users (household_id, login, name, language, is_admin) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                            [household, login, name.strip(), language, is_admin]).fetchone()["id"]
+
+
+def set_password(login: str, password_hash: str, url: str | None = None) -> None:
+    """Also signs the person out everywhere: whoever knew the old password is out."""
+    found = user(login, url)
+    with _connect(url) as conn, conn.transaction():
+        conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", [password_hash, found["id"]])
+        conn.execute("DELETE FROM sessions WHERE user_id = %s", [found["id"]])
+        conn.execute("INSERT INTO access_log (household_id, user_id, action) VALUES (%s, %s, 'user.password')", [found["household_id"], found["id"]])
+
+
+def disable(login: str, url: str | None = None) -> None:
+    found = user(login, url)
+    with _connect(url) as conn, conn.transaction():
+        conn.execute("UPDATE users SET disabled_at = now() WHERE id = %s", [found["id"]])
+        conn.execute("DELETE FROM sessions WHERE user_id = %s", [found["id"]])

@@ -197,6 +197,33 @@ export const de: Messages = {
     compare: "Vergleichen Sie wichtige Punkte mit dem Brief.",
   },
 
+  signIn: {
+    title: "Bei Helo anmelden",
+    name: "Anmeldename",
+    password: "Passwort",
+    submit: "Anmelden",
+    busy: "Anmeldung läuft",
+    help: "Fragen Sie die Person, die Helo eingerichtet hat, nach Ihrem Anmeldenamen und Passwort.",
+  },
+
+  account: {
+    devices: "Angemeldete Geräte",
+    thisDevice: "Dieses Gerät",
+    lastUsed: (day) => `Zuletzt benutzt am ${day}`,
+    signOut: "Abmelden",
+    signOutHere: "Auf diesem Gerät abmelden",
+    signedOut: "Abgemeldet.",
+    password: "Passwort ändern",
+    current: "Aktuelles Passwort",
+    next: "Neues Passwort",
+    again: "Neues Passwort noch einmal",
+    passwordHelp: "Mindestens 10 Zeichen. Ein kurzer Satz ist leicht zu merken.",
+    save: "Passwort ändern",
+    differ: "Die beiden neuen Passwörter sind verschieden.",
+    changed: "Passwort geändert. Ihre anderen Geräte sind abgemeldet.",
+    local: "Dieser Computer öffnet Helo ohne Anmeldung. Das ist für die Entwicklung und geht nur auf diesem Computer.",
+  },
+
   setup: {
     title: "Einstellungen",
     appLanguage: "Sprache von Helo",

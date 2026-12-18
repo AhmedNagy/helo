@@ -1,7 +1,9 @@
 """The `helo` command: set up the database, run the family app, move letters over.
 
     helo setup              once: database, tables and the first household
+    helo user password NAME give a person a password
     helo serve              the family app on this computer, with the worker that reads letters
+    helo serve --network    also for phones in the home Wi-Fi, encrypted
     helo import-letters     move the letters of “My letters” from the workbench
     helo status             what is there and what is waiting
 """
@@ -43,9 +45,21 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--language", default="en", choices=("de", "en", "ar"))
     household.add_parser("list")
 
-    serve = commands.add_parser("serve", help="Run the family app on this computer.")
+    people = commands.add_parser("user", help="People who sign in").add_subparsers(dest="action", required=True)
+    new = people.add_parser("add", help="Add a person to a household.")
+    new.add_argument("login")
+    new.add_argument("--name", required=True)
+    new.add_argument("--household", help="name or id, if there are several")
+    new.add_argument("--language", default="en", choices=("de", "en", "ar"))
+    new.add_argument("--admin", action="store_true")
+    people.add_parser("password", help="Set a person's password. Signs them out everywhere.").add_argument("login")
+    people.add_parser("disable", help="Stop a person from signing in.").add_argument("login")
+
+    serve = commands.add_parser("serve", help="Run the family app.")
     serve.add_argument("--port", type=int, default=PORT)
-    serve.add_argument("--household", help="name or id, if there are several")
+    serve.add_argument("--network", action="store_true", help="also for phones in the home Wi-Fi, encrypted with Helo's own certificate")
+    serve.add_argument("--as", dest="as_", metavar="LOGIN", help="act for this person without signing in. This computer only, for development")
+    serve.add_argument("--household", help="with --as: name or id of the household")
     serve.add_argument("--no-worker", action="store_true", help="do not read letters here; run `helo worker` elsewhere")
 
     commands.add_parser("worker", help="Only read letters, without the app.")
@@ -73,7 +87,8 @@ def _setup(args) -> None:
     if not admin.households():
         household, _ = admin.create_household(args.household, args.login, args.name or args.login, args.language)
         print(f"Created the household {args.household}, with {args.login} as its first person")
-    print("Ready. Start the app with: helo serve")
+        print(f"Give {args.login} a password: helo user password {args.login}")
+    print("Then start the app: helo serve, or helo serve --network for phones at home")
 
 
 def _migrate(_) -> None:
@@ -90,24 +105,104 @@ def _household(args) -> None:
             print(f"{h['name']:24} {h['documents']:4} letters  {h['users']} people  {h['waiting']} waiting  {h['id']}")
 
 
+def _user(args) -> None:
+    import getpass as asking
+
+    from .auth import hash_password
+    from .store import Refused
+
+    if args.action == "add":
+        household = admin.find(args.household)
+        admin.add_user(household["id"], args.login, args.name, args.language, args.admin)
+        print(f"Added {args.name} to {household['name']}. Set a password: helo user password {args.login.lower()}")
+    elif args.action == "password":
+        found = admin.user(args.login)
+        first = asking.getpass(f"New password for {found['name']}: ")
+        if asking.getpass("Once more: ") != first:
+            raise DatabaseError("The two passwords differ. Nothing was changed.")
+        try:
+            admin.set_password(found["login"], hash_password(first))
+        except Refused as e:
+            raise DatabaseError(str(e)) from None
+        print(f"Done. {found['name']} can sign in as {found['login']}, and was signed out everywhere else.")
+    else:
+        admin.disable(args.login)
+        print(f"{args.login} can no longer sign in, and was signed out everywhere.")
+
+
+def _listen(address: str, port: int) -> socket.socket:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind((address, port))
+    except OSError:
+        s.close()
+        raise DatabaseError(f"Port {port} is in use. Is Helo already running? Choose another with --port.") from None
+    return s
+
+
 def _serve(args) -> None:
+    import asyncio
+
+    import segno
     import uvicorn
 
-    from .server import Person, create_app
+    from .auth import Person
+    from .server import create_app
+    from .setup_page import create_setup
+    from .tls import Certificates, local_name
 
-    household = admin.find(args.household)
-    user = admin.first_user(household["id"])
+    acting = None
+    if args.as_:
+        if args.network:
+            raise DatabaseError("--as works on this computer alone. In the home network everybody signs in.")
+        found = admin.user(args.as_)
+        acting = Person(found["household_id"], found["id"], found["name"], found["household_name"])
     db, cache = Database(), Cache()
-    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    main = [_listen("127.0.0.1", args.port)]
+    if not args.network:
+        app = create_app(db, cache, port=args.port, acting_as=acting, work=not args.no_worker)
+        who = f"as {acting.name} of {acting.household_name}, without signing in" if acting else "everybody signs in"
+        print(f"Open     http://localhost:{args.port}\nWho      {who}\nOnly     this computer. For phones at home: helo serve --network\nStop     Ctrl+C\n")
+        try:
+            uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False)).run(sockets=main)
+        finally:
+            db.close()
+        return
+
+    from evaluation.workbench.access import network_address
+
+    if not (address := network_address()):
+        raise DatabaseError("This computer has no address in a home network. Connect it to your Wi-Fi first.")
+    name = local_name()
+    files = Certificates(cache.root / "tls").ensure([name, "localhost"], [address, "127.0.0.1"])
+    main.append(_listen(address, args.port))
+    setup_sockets = [_listen("127.0.0.1", args.port + 1), _listen(address, args.port + 1)]
+    app = create_app(db, cache, port=args.port, hosts=(name, address), secure=True, work=not args.no_worker)
+    urls = [f"https://{name}:{args.port}", f"https://{address}:{args.port}"]
+    setup = create_setup(Certificates(cache.root / "tls").ca_der(), files.fingerprint, urls)
+    first = f"http://{address}:{args.port + 1}"
+    print(f"Open     {urls[0]}  or  {urls[1]}")
+    print(f"Phones   the first time, open {first} and follow the steps. Or scan:")
+    segno.make(first, error="m").terminal(compact=True)
+    print(f"Check    the phone must show this code for Helo's certificate: {files.fingerprint}")
+    print("Who      everybody signs in. Set passwords with: helo user password NAME")
+    print("Stop     Ctrl+C\n")
+
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False,
+                                           ssl_certfile=str(files.certificate), ssl_keyfile=str(files.key)))
+    plain = uvicorn.Server(uvicorn.Config(setup, log_level="warning", access_log=False, proxy_headers=False))
+
+    async def both():
+        beside = asyncio.create_task(plain.serve(sockets=setup_sockets))
+        try:
+            await server.serve(sockets=main)
+        finally:
+            plain.should_exit = True
+            await beside
+
     try:
-        listener.bind(("127.0.0.1", args.port))  # this computer only, until the login step
-    except OSError:
-        raise DatabaseError(f"Port {args.port} is in use. Is Helo already running? Choose another with --port.") from None
-    app = create_app(db, cache, Person(household["id"], user["id"], user["name"], household["name"]), port=args.port, work=not args.no_worker)
-    print(f"Open     http://localhost:{args.port}\nFor      {household['name']}, as {user['name']}\nStop     Ctrl+C\n")
-    try:
-        uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False)).run(sockets=[listener])
+        asyncio.run(both())
     finally:
         db.close()
 
@@ -157,7 +252,7 @@ def _status(_) -> None:
     _household(argparse.Namespace(action="list"))
 
 
-COMMANDS = {"setup": _setup, "migrate": _migrate, "household": _household, "serve": _serve, "worker": _worker,
+COMMANDS = {"setup": _setup, "migrate": _migrate, "household": _household, "user": _user, "serve": _serve, "worker": _worker,
             "import-letters": _import, "status": _status}
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ export interface Me {
   household: string;
   user: { name: string; language: Lang; explain_in: Lang[] };
   model_ready: boolean | null;
+  signed_in: boolean;
   versions: { pipeline: string; prompt: string };
   actions: Record<string, string>;
 }
@@ -146,4 +147,12 @@ export interface Letter {
   files: { position: number; kind: string; name: string; size: number }[];
   jobs: Job[];
   reading: Reading | null;
+}
+
+export interface Device {
+  id: string;
+  device: string;
+  created_at: string;
+  last_seen_at: string;
+  this: boolean;
 }

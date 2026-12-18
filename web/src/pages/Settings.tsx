@@ -4,6 +4,7 @@ import { api } from "../api";
 import { LANGS, useWords, type Lang } from "../i18n";
 import { useMe } from "../queries";
 import { Segments, useAction, useTitle, useToast } from "../ui";
+import { Account } from "./Account";
 
 export function Settings() {
   const { t } = useWords();
@@ -43,6 +44,7 @@ export function Settings() {
         </fieldset>
         <p className="small muted">{t.setup.explainHelp}</p>
       </section>
+      <Account me={me} />
       <dl className="panel facts">
         <div><dt>{t.setup.household}</dt><dd>{me.household}</dd></div>
         <div><dt>{t.setup.person}</dt><dd>{me.user.name}</dd></div>

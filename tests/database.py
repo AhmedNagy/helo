@@ -12,7 +12,7 @@ from helo.db import APP, Database
 from helo.db.migrate import setup
 
 ADMIN = os.environ.get("HELO_TEST_DATABASE_ADMIN", "postgresql://localhost:5432/postgres")
-TABLES = ["access_log", "changes", "answers", "jobs", "pages", "deadlines", "facts", "detailed_explanations", "readings",
+TABLES = ["sessions", "access_log", "changes", "answers", "jobs", "pages", "deadlines", "facts", "detailed_explanations", "readings",
           "document_files", "documents", "users", "people", "households"]
 
 

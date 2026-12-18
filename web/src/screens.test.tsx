@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
 import type { Letter, Me, Overview } from "./types";
 
-const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"] }, model_ready: true,
+const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"] }, model_ready: true, signed_in: true,
   versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
 
 const LETTER: Letter = {
@@ -20,15 +20,23 @@ const LETTER: Letter = {
 };
 
 let overview: Overview;
+let signedIn: boolean;
 let sent: { url: string; method: string; body: unknown; helo: string | null }[];
 
 beforeEach(() => {
   overview = { documents: [], jobs: [], model_ready: true };
+  signedIn = true;
   sent = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     sent.push({ url, method, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body, helo: new Headers(init.headers).get("X-Helo") });
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    if (url === "/api/sign-in") {
+      const body = JSON.parse(String(init.body));
+      signedIn = body.password === "a long invented password";
+      return signedIn ? reply({ name: "Sam" }) : reply({ detail: "The name or the password is not right." }, 400);
+    }
+    if (!signedIn) return reply({ detail: "Please sign in." }, 401);
     if (url === "/api/me") return reply(ME);
     if (url === "/api/documents" && method === "GET") return reply(overview);
     if (url === "/api/documents" && method === "POST") return reply({ detail: "You already added this letter, as number 3.", id: "l1" }, 409);
@@ -94,5 +102,21 @@ describe("the family app", () => {
     } finally {
       ME.user.language = "en";
     }
+  });
+
+  it("asks to sign in, and shows the letters once signed in (R24)", async () => {
+    signedIn = false;
+    const user = userEvent.setup();
+    show("/");
+    expect(await screen.findByRole("heading", { name: "Sign in to Helo" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    await user.type(screen.getByLabelText("Sign-in name"), "sam");
+    await user.type(screen.getByLabelText("Password"), "wrong");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("The name or the password is not right.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Password"));
+    await user.type(screen.getByLabelText("Password"), "a long invented password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Understand your letters" })).toBeInTheDocument();
   });
 });

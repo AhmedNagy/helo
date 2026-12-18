@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from database import household
 from helo.app import queue, store, worker as worker_module
 from helo.app.cache import Cache
-from helo.app.server import Person, create_app
+from helo.app.auth import Person
+from helo.app.server import create_app
 from helo.app.worker import MISSING, Worker
 from helo.reading.models import Reader
 
@@ -48,7 +49,7 @@ def work(db, cache, monkeypatch):
 
 @pytest.fixture
 def client(db, cache, home):
-    app = create_app(db, cache, Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE])
+    app = create_app(db, cache, acting_as=Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE])
     with TestClient(app, base_url="http://localhost:8400", headers={"X-Helo": "1"}) as c:
         yield c
 
@@ -211,7 +212,7 @@ def test_the_interface_is_served_for_its_own_addresses(db, cache, home, tmp_path
     (web / "assets").mkdir(parents=True)
     (web / "index.html").write_text("<!doctype html><title>Helo</title>")
     (web / "assets" / "app.js").write_text("1")
-    app = create_app(db, cache, Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE], web=web)
+    app = create_app(db, cache, acting_as=Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE], web=web)
     with TestClient(app, base_url="http://localhost:8400") as c:
         assert "Helo" in c.get("/letters/1").text
         assert c.get("/assets/app.js").text == "1"

@@ -71,11 +71,12 @@ Every record except the household itself carries a household identifier. The dat
 
 ## The family app today
 
-Built from 18 December 2026, the first step of [Phase 2](roadmap.md#phase-2-first-version). It runs beside the workbench and shares its reading pipeline. The login and encryption step comes next: until then the app answers this computer only ([D56](decisions.md)).
+Built from 18 December 2026 in [Phase 2](roadmap.md#phase-2-first-version). It runs beside the workbench and shares its reading pipeline. Everybody signs in; phones in the home Wi-Fi reach it encrypted with Helo's own certificate ([how](#signing-in-and-encryption)).
 
 ```mermaid
 flowchart TB
-  B["Browser on the Mac<br/>the React app, web/"]
+  B["Browser on the Mac or a phone at home<br/>the React app, web/"]
+  SP["Setup page, plain, port 8401<br/>only Helo's certificate"]
 
   subgraph mac["One Mac, works offline"]
     S["App server<br/>helo serve, port 8400<br/>helo/app/server.py"]
@@ -87,7 +88,8 @@ flowchart TB
     end
   end
 
-  B -->|"/api, with the X-Helo header"| S
+  B -->|"HTTPS, signed in,<br/>/api with the X-Helo header"| S
+  B -.->|"once per phone"| SP
   S -->|"as helo_app, one household<br/>per transaction"| T
   W -->|"claim_job(), then that<br/>household only"| T
   W --> P
@@ -97,7 +99,7 @@ flowchart TB
   classDef code fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
   classDef apart fill:#f1f5f9,stroke:#64748b,color:#0f172a
   class S,W,P,B code
-  class C,T apart
+  class C,T,SP apart
 ```
 
 | Part | Where | Job |
@@ -109,7 +111,9 @@ flowchart TB
 | Cache | `helo/app/cache.py` | Copies of originals and page pictures on disk, for the programs that need files. Made again from the database when missing ([D52](decisions.md)) |
 | Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
 | Interface | `web/` | React screens: overview, adding a letter, one letter with its pages, settings. Words in German, English and Arabic, right to left for Arabic |
-| Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `status` |
+| Signing in | `helo/app/auth.py`, `migrations/0002_login.sql` | Passwords, sessions, limits on wrong tries ([D60](decisions.md)) |
+| Certificates | `helo/app/tls.py`, `setup_page.py` | Helo's own certificate authority and the page phones install it from ([D59](decisions.md)) |
+| Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `user`, `status` |
 
 ### How households are kept apart
 
@@ -118,11 +122,20 @@ Rule 9 is kept by the database, so that a bug in Helo cannot show one family's l
 - **Two roles.** `helo_owner` owns the tables and cannot log in. Helo connects as `helo_app`, which is no superuser and may not bypass row security. Helo refuses to start with a role that could.
 - **One household per transaction.** `Database.household(id)` opens a transaction and names the household in it. Every table has a policy that shows and accepts only rows of that household. Without a household, a connection sees nothing.
 - **Links stay inside.** A letter's files, readings, answers and jobs point to it with the household repeated in the key, so no record can point into another household.
-- **Looking across households.** Only two functions do: `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped.
+- **Looking across households.** Only four functions do. `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped. For signing in, `sign_in_lookup()` returns the one person with a given sign-in name, and `session_of()` the person a session belongs to.
 - **What must not change, cannot.** Helo has no right to change original files or readings (R3, rule 6), or to change or delete the history of changes and the access log (R21).
 - **Same letter in two households** is no duplicate. Neither household may learn that the other has it.
 
 Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
+
+### Signing in and encryption
+
+- **Passwords** are kept as Argon2id hashes, at least 10 characters. A wrong name and a wrong password get the same answer and take the same time. Five wrong tries for a name, or twenty from one device, wait 15 minutes ([D60](decisions.md)).
+- **Sessions.** Signing in sets a random token in a cookie that scripts cannot read, that is sent only over the encrypted connection, and only to this exact address (`__Host-helo`, `SameSite=Strict`). The database keeps only the token's SHA-256. A device stays signed in for 90 days after its last use and a year at most. Each person sees their devices in the settings and can sign any of them out. A new password signs out every other device.
+- **Encryption** ([D59](decisions.md)). `helo serve --network` makes, once, a certificate authority in the data folder (`tls/`, key readable by this user only). It may only vouch for names ending in `.local`, for `localhost` and for private addresses, and says so in a critical part of the certificate. With it Helo signs a certificate for this computer's Bonjour name, such as `my-mac.local`, and its address in the home network, and makes a new one when the address changes or a month is left.
+- **The setup page** on the next port (8401) is the only unencrypted one. It offers the authority's certificate, its fingerprint to compare with the terminal, and the steps for iPhone and Android in three languages. Everything else asked there is sent to the encrypted address.
+- **On this computer alone**, `helo serve --as NAME` acts for one person without signing in, for development ([D56](decisions.md)). With `--network` it is refused.
+- **Signing in, out, wrong tries, password changes, opening and downloading a letter** are written to the access log.
 
 ### Choosing models by language
 
@@ -149,7 +162,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 
 ### Not yet
 
-- **Login and encryption**: the next step. Until then `helo serve` listens on this computer only.
+- **Passkeys and adding people in the app**: people are added and get passwords with `helo user` on the computer for now.
 - **Calendar reminders, search, export, backup**: later steps of Phase 2.
 - **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 

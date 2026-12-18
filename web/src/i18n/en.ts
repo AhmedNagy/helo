@@ -197,6 +197,33 @@ export const en = {
     compare: "Compare important points with the letter.",
   },
 
+  signIn: {
+    title: "Sign in to Helo",
+    name: "Sign-in name",
+    password: "Password",
+    submit: "Sign in",
+    busy: "Signing in",
+    help: "Ask the person who set up Helo for your sign-in name and password.",
+  },
+
+  account: {
+    devices: "Devices signed in",
+    thisDevice: "This device",
+    lastUsed: (day: string) => `Last used ${day}`,
+    signOut: "Sign out",
+    signOutHere: "Sign out on this device",
+    signedOut: "Signed out.",
+    password: "Change your password",
+    current: "Current password",
+    next: "New password",
+    again: "New password once more",
+    passwordHelp: "At least 10 characters. A short sentence is easy to remember.",
+    save: "Change password",
+    differ: "The two new passwords differ.",
+    changed: "Password changed. Your other devices are signed out.",
+    local: "This computer opens Helo without signing in. That is for development, and only works on this computer.",
+  },
+
   setup: {
     title: "Settings",
     appLanguage: "Language of Helo",

@@ -1,8 +1,8 @@
 """The family app's server: the API under /api, and the built interface from web/dist.
 
-Until the login step (D50, R24) it answers this computer only and acts for one household and one person, named when it
-starts. Every request still goes through `Database.household()`, so the login step changes who is asking, not how data
-is reached.
+Every request but signing in needs a session (R24). Its household decides what the request can reach, through
+`Database.household()`. On this computer alone, the server may act for one person without signing in (D56), for
+development; in the home network it never does.
 """
 
 from __future__ import annotations
@@ -16,7 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+__all__ = ["Person", "create_app"]
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from helo.db import Database
@@ -26,22 +28,13 @@ from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
 from . import queue, store
+from .auth import Auth, Person, TooMany, device_name
 from .cache import Cache
 from .worker import Worker, installed_readers
 
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
 MAX_REQUEST = 220 * 1024 * 1024  # a few large files at once
 log = logging.getLogger("helo.server")
-
-
-@dataclass(frozen=True)
-class Person:
-    """Who is asking. Until the login step: the household's first user, on this computer only."""
-
-    household: UUID
-    user: UUID
-    name: str
-    household_name: str
 
 
 @dataclass
@@ -66,9 +59,18 @@ class ModelCheck:
             self._lock.release()
 
 
-def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: bool = True,
-               readers: Callable[[], list[Reader]] = installed_readers, web: Path = WEB) -> FastAPI:
+LOCAL = ("127.0.0.1", "localhost")
+
+
+def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] = (), secure: bool = False,
+               acting_as: Person | None = None, work: bool = True, readers: Callable[[], list[Reader]] = installed_readers,
+               web: Path = WEB) -> FastAPI:
+    """`hosts`: further names and addresses it answers to, such as my-mac.local. `acting_as`: this computer only."""
+    if acting_as and set(hosts) - set(LOCAL):
+        raise ValueError("Acting for a person without signing in is only allowed on this computer alone.")
     stop = threading.Event()
+    auth = Auth(db)
+    cookie = "__Host-helo" if secure else "helo"  # __Host-: only this exact address may set or read it
 
     @asynccontextmanager
     async def lifespan(_):
@@ -78,13 +80,13 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         stop.set()
 
     app = FastAPI(title="Helo", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    allowed = {f"{h}:{port}" for h in (*LOCAL, *hosts)}
     model = ModelCheck(readers)
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
         # Other websites open in the same browser must not reach these letters.
-        if request.headers.get("host") not in hosts:
+        if request.headers.get("host") not in allowed:
             return JSONResponse({"detail": "Unknown address."}, 403)
         if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
             return JSONResponse({"detail": "Not sent by Helo."}, 403)
@@ -96,6 +98,8 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
                                        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin",
             "Cross-Origin-Opener-Policy": "same-origin"})
+        if secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.url.path.startswith("/api/") or not request.url.path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -107,20 +111,74 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
             body["id"] = str(error.id)
         return JSONResponse(body, error.status)
 
+    @app.exception_handler(TooMany)
+    async def too_many(_, error: TooMany):
+        return JSONResponse({"detail": str(error)}, 429)
+
     def client(request: Request) -> str:
         return request.client.host if request.client else ""
+
+    def who(request: Request) -> Person:
+        if acting_as:
+            return acting_as
+        person = auth.person(request.cookies.get(cookie))
+        if not person:
+            raise HTTPException(401, "Please sign in.")
+        return person
+
+    # --- Signing in -------------------------------------------------------------------------------------------------
+
+    @app.post("/api/sign-in")
+    async def sign_in(request: Request):
+        if acting_as:
+            raise store.Refused("This computer is already signed in.")
+        body = await request.json()
+        token, person = auth.sign_in(str(body.get("login") or ""), str(body.get("password") or ""), address=client(request),
+                                     device=device_name(request.headers.get("user-agent", "")))
+        response = JSONResponse({"name": person.name})
+        response.set_cookie(cookie, token, max_age=365 * 86400, path="/", secure=secure, httponly=True, samesite="strict")
+        return response
+
+    @app.post("/api/sign-out")
+    def sign_out(request: Request, person: Person = Depends(who)):
+        if person.session:
+            auth.sign_out(person, address=client(request))
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(cookie, path="/", secure=secure, httponly=True, samesite="strict")
+        return response
+
+    @app.get("/api/me/devices")
+    def devices(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            rows = conn.execute("""SELECT id, device, created_at, last_seen_at FROM sessions WHERE user_id = %s AND expires_at > now()
+                                   ORDER BY last_seen_at DESC""", [person.user]).fetchall()
+        return [r | {"this": r["id"] == person.session} for r in rows]
+
+    @app.delete("/api/me/devices/{session}")
+    def forget_device(session: UUID, request: Request, person: Person = Depends(who)):
+        if not auth.sign_out(person, session, address=client(request)):
+            raise store.NotFound("This device is not signed in.")
+        return {"ok": True}
+
+    @app.put("/api/me/password")
+    async def password(request: Request, person: Person = Depends(who)):
+        if not person.session:
+            raise store.Refused("Sign in first to change the password.")
+        body = await request.json()
+        auth.change_password(person, str(body.get("current") or ""), str(body.get("new") or ""), address=client(request))
+        return {"ok": True}
 
     # --- Who is asking -------------------------------------------------------------------------------------------
 
     @app.get("/api/me")
-    def me():
+    def me(person: Person = Depends(who)):
         with db.household(person.household) as conn:
             user = conn.execute("SELECT name, language, explain_in FROM users WHERE id = %s", [person.user]).fetchone()
-        return {"household": person.household_name, "user": user, "model_ready": model.ready(),
+        return {"household": person.household_name, "user": user, "model_ready": model.ready(), "signed_in": person.session is not None,
                 "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION}, "actions": ACTIONS}
 
     @app.patch("/api/me")
-    async def change_me(request: Request):
+    async def change_me(request: Request, person: Person = Depends(who)):
         body = await request.json()
         change = {}
         if "language" in body:
@@ -140,7 +198,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
     # --- Letters ---------------------------------------------------------------------------------------------------
 
     @app.get("/api/documents")
-    def overview():
+    def overview(person: Person = Depends(who)):
         with db.household(person.household) as conn:
             documents = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
             jobs = queue.active(conn)
@@ -148,7 +206,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
 
     @app.post("/api/documents")
     async def add(request: Request, files: list[UploadFile] = File(...), language: str = Form(...), title: str = Form(""),
-                  arrival_date: str = Form(""), served_date: str = Form("")):
+                  arrival_date: str = Form(""), served_date: str = Form(""), person: Person = Depends(who)):
         uploads = [store.Upload(await f.read(), f.filename or "") for f in files]
         with db.household(person.household) as conn:
             row = store.add_document(conn, uploads, language=language, title=title, arrival_date=arrival_date or None,
@@ -158,7 +216,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return row
 
     @app.get("/api/documents/{id}")
-    def one(id: str, request: Request):
+    def one(id: str, request: Request, person: Person = Depends(who)):
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             shown = store.shown_reading(conn, d["id"], usual_reader())
@@ -177,7 +235,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return out
 
     @app.patch("/api/documents/{id}")
-    async def change(id: str, request: Request):
+    async def change(id: str, request: Request, person: Person = Depends(who)):
         body = await request.json()
         with db.household(person.household) as conn:
             d = store.document(conn, id)
@@ -190,14 +248,14 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return {"changed": sorted(changed), "reading_again": again}
 
     @app.put("/api/documents/{id}/answers")
-    async def answer(id: str, request: Request):
+    async def answer(id: str, request: Request, person: Person = Depends(who)):
         body = await request.json()
         with db.household(person.household) as conn:
             store.answer(conn, id, str(body.get("key") or ""), body.get("date"), person.user)
         return {"ok": True}
 
     @app.post("/api/documents/{id}/read")
-    async def read_again(id: str):
+    async def read_again(id: str, person: Person = Depends(who)):
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
@@ -205,7 +263,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return {"queued": queued is not None}
 
     @app.post("/api/documents/{id}/detail")
-    async def detail(id: str, request: Request):
+    async def detail(id: str, request: Request, person: Person = Depends(who)):
         body = await request.json()
         language = body.get("language")
         if language not in store.LANGUAGES:
@@ -218,7 +276,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return {"queued": queued is not None}
 
     @app.delete("/api/documents/{id}")
-    def delete(id: str):
+    def delete(id: str, person: Person = Depends(who)):
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             store.delete_document(conn, d["id"], person.user)
@@ -226,7 +284,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return {"ok": True}
 
     @app.get("/api/documents/{id}/pages/{number}")
-    def page(id: str, number: int, request: Request):
+    def page(id: str, number: int, request: Request, person: Person = Depends(who)):
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             files = store.files(conn, d["id"])
@@ -240,7 +298,7 @@ def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: b
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/documents/{id}/files/{position}")
-    def original(id: str, position: int, request: Request):
+    def original(id: str, position: int, request: Request, person: Person = Depends(who)):
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             found = next((f for f in store.files(conn, d["id"]) if f["position"] == position), None)

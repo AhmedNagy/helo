@@ -47,13 +47,13 @@ Build what [requirements](requirements.md) marks as first version, for one house
 Planned on 18 December 2026, in this order. Each step ends with something the household can use, and the workbench stays as the test tool.
 
 - [x] **Foundation.** PostgreSQL with households, people, users, documents, files, readings, facts, deadlines, answers, changes, jobs and an access log. Every row carries its household, and the database refuses rows of another household ([D47](decisions.md), [D54](decisions.md), rule 9). Reading jobs live in the database. Done on 18 December 2026; the letters of “My letters” move over when the owner runs `helo import-letters`
-- [ ] **Login and encryption** in the home Wi-Fi: accounts per person, an encrypted connection the phones trust, no access code any more ([D50](decisions.md), R24)
+- [x] **Login and encryption** in the home Wi-Fi: accounts per person, an encrypted connection the phones trust, no access code any more ([D50](decisions.md), R24). Done on 19 December 2026 with Helo's own certificate ([D59](decisions.md)): `helo serve --network`
 - [ ] **The family app** in React with Vite ([D53](decisions.md)): add a letter by photo or PDF, several photos as one letter, arrival and envelope dates (R1–R5); the letter with its sources, brief and detailed (R6–R11, R30, R34, R35, R38); confirm and correct (R13, R21); the overview of what is next (R20, R36, R37); German, English and Arabic with right-to-left (R25); phone and screen readers (R26, R27); work in the background (R28). Started on 18 December 2026: the screens of “My letters” work in three languages on this computer
 - [ ] **Calendar reminders**: a subscription with an event and alarms per deadline, and a warning when a calendar stopped fetching (R15–R17, [D49](decisions.md))
 - [ ] **Search, export, delete, backup.** R18, R22, R23, and a tested restore (R29)
 - [ ] **Questions about the letters** (R19, [Q17](open-questions.md)) and forwarding emails (R1) come last, if time allows
 
-Next: login and encryption, so that phones in the home Wi-Fi can use the family app.
+Next: the rest of the family app, above all adding letters from the phone camera and the overview, tested on real phones.
 
 **Continue if** the trilingual tester uses it for all new post, and no critical deadline passed without a warning.
 
