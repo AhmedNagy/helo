@@ -13,6 +13,7 @@ private/
 # Invented samples and interface images are allowed here.
 !samples/**
 !assets/**
+!web/public/**
 
 # Secrets
 .env

@@ -8,6 +8,7 @@ development; in the home network it never does.
 from __future__ import annotations
 
 import logging
+import mimetypes
 import threading
 import time
 from collections.abc import Callable
@@ -33,6 +34,7 @@ from .cache import Cache
 from .worker import Worker, installed_readers
 
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # so phones offer "Add to Home Screen"
 MAX_REQUEST = 220 * 1024 * 1024  # a few large files at once
 log = logging.getLogger("helo.server")
 
@@ -195,6 +197,32 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
                 conn.execute(f"UPDATE users SET {k} = %s WHERE id = %s", [v, person.user])  # k is language or explain_in
         return {"ok": True}
 
+    # --- People of the household ------------------------------------------------------------------------------------
+
+    @app.get("/api/people")
+    def people(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return store.people(conn)
+
+    @app.post("/api/people")
+    async def add_person(request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            return store.add_person(conn, body.get("name"), person.user)
+
+    @app.patch("/api/people/{id}")
+    async def rename_person(id: str, request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            store.rename_person(conn, id, body.get("name"), person.user)
+        return {"ok": True}
+
+    @app.delete("/api/people/{id}")
+    def remove_person(id: str, person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            store.remove_person(conn, id, person.user)
+        return {"ok": True}
+
     # --- Letters ---------------------------------------------------------------------------------------------------
 
     @app.get("/api/documents")
@@ -206,13 +234,16 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
 
     @app.post("/api/documents")
     async def add(request: Request, files: list[UploadFile] = File(...), language: str = Form(...), title: str = Form(""),
-                  arrival_date: str = Form(""), served_date: str = Form(""), person: Person = Depends(who)):
+                  arrival_date: str = Form(""), served_date: str = Form(""), concerns: str = Form(""), replaces: str = Form(""),
+                  person: Person = Depends(who)):
         uploads = [store.Upload(await f.read(), f.filename or "") for f in files]
         with db.household(person.household) as conn:
             row = store.add_document(conn, uploads, language=language, title=title, arrival_date=arrival_date or None,
-                                     served_date=served_date or None, user=person.user)
+                                     served_date=served_date or None, user=person.user, concerns=concerns or None, replaces=replaces or None)
             explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
             queue.add(conn, row["id"], "read", usual_reader(), explain_in, person.user)
+        if replaces:
+            cache.forget(person.household, UUID(replaces))
         return row
 
     @app.get("/api/documents/{id}")
@@ -222,7 +253,8 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             shown = store.shown_reading(conn, d["id"], usual_reader())
             out = d | {"pages": store.pages(conn, d["id"]), "answers": store.answers_by_document(conn, d["id"]).get(d["id"], {}),
                        "files": store.files(conn, d["id"], content=False),
-                       "jobs": [j for j in queue.active(conn) if j["document_id"] == d["id"]], "reading": None}
+                       "jobs": [j for j in queue.active(conn) if j["document_id"] == d["id"]], "reading": None,
+                       "history": store.history(conn, d["id"])}
             if shown:
                 result = shown["result"]
                 out["reading"] = result | {"id": shown["id"], "detailed": shown["detailed"],

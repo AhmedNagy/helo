@@ -1,15 +1,15 @@
 // The screens with a stand-in server: what a person sees, and what is sent.
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
-import type { Letter, Me, Overview } from "./types";
+import type { Letter, Me, Overview, Person, Summary } from "./types";
 
 const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"] }, model_ready: true, signed_in: true,
   versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
 
 const LETTER: Letter = {
-  id: "l1", number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-10", done: false, invented: false,
+  id: "l1", number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-10", done: false, invented: false, concerns: null, history: [],
   pages: [{ number: 1, width: 800, height: 1100, text_from: "file" }], answers: {}, files: [], jobs: [],
   reading: {
     id: "r1", error: null, type: "invoice", reader: { id: "m", name: "Qwen" }, help_reasons: [], old: false, usual: true, also_found: [], detailed: {},
@@ -20,13 +20,32 @@ const LETTER: Letter = {
 };
 
 let overview: Overview;
+let people: Person[];
+let uploaded: FormData | null;
 let signedIn: boolean;
 let sent: { url: string; method: string; body: unknown; helo: string | null }[];
 
 beforeEach(() => {
   overview = { documents: [], jobs: [], model_ready: true };
+  people = [];
+  uploaded = null;
   signedIn = true;
   sent = [];
+  // Uploads go through XMLHttpRequest, for their progress. This one answers like the server would.
+  class Upload {
+    status = 0; response: unknown = null; responseType = ""; upload = { onprogress: null as null | ((e: ProgressEvent) => void) };
+    onload: null | (() => void) = null; onerror: null | (() => void) = null;
+    open() {}
+    setRequestHeader() {}
+    send(form: FormData) {
+      uploaded = form;
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 } as ProgressEvent);
+      this.status = 409;
+      this.response = { detail: "You already added this letter, as number 3.", id: "l1" };
+      setTimeout(() => this.onload?.(), 0);
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", Upload);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     sent.push({ url, method, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body, helo: new Headers(init.headers).get("X-Helo") });
@@ -39,7 +58,7 @@ beforeEach(() => {
     if (!signedIn) return reply({ detail: "Please sign in." }, 401);
     if (url === "/api/me") return reply(ME);
     if (url === "/api/documents" && method === "GET") return reply(overview);
-    if (url === "/api/documents" && method === "POST") return reply({ detail: "You already added this letter, as number 3.", id: "l1" }, 409);
+    if (url === "/api/people") return reply(people);
     if (url === "/api/documents/l1") return reply(LETTER);
     if (url === "/api/documents/l1/answers") return reply({ ok: true });
     return reply({ detail: "Unknown address." }, 404);
@@ -118,5 +137,31 @@ describe("the family app", () => {
     await user.type(screen.getByLabelText("Password"), "a long invented password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "Understand your letters" })).toBeInTheDocument();
+  });
+
+  it("sends the pages in the order the person put them (R2)", async () => {
+    const user = userEvent.setup();
+    show("/add");
+    await screen.findByRole("heading", { name: "Add a letter" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, [new File(["%PDF-1.4 a"], "first.pdf", { type: "application/pdf" }), new File(["%PDF-1.4 b"], "second.pdf", { type: "application/pdf" })]);
+    await user.click(screen.getByRole("button", { name: "Move page 2 earlier" }));
+    await user.click(screen.getByRole("button", { name: "Explain this letter" }));
+    await waitFor(() => expect(uploaded).not.toBeNull());
+    expect((uploaded!.getAll("files") as File[]).map((f) => f.name)).toEqual(["second.pdf", "first.pdf"]);
+  });
+
+  it("shows one person's letters together with those for the whole household (R6)", async () => {
+    people = [{ id: "p1", name: "Sam", letters: 1 }, { id: "p2", name: "Kim", letters: 1 }];
+    const letter = (id: string, title: string, concerns: string | null): Summary => ({
+      id, number: 1, title, language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns, result: null });
+    overview.documents = [letter("a", "For Sam", "p1"), letter("b", "For Kim", "p2"), letter("c", "For everybody", null)];
+    const user = userEvent.setup();
+    show("/");
+    await screen.findByText("For Kim");
+    await user.click(within(screen.getByRole("group", { name: "Show letters for" })).getByRole("button", { name: "Sam" }));
+    expect(screen.queryByText("For Kim")).toBeNull();
+    expect(screen.getByText("For Sam")).toBeInTheDocument();
+    expect(screen.getByText("For everybody")).toBeInTheDocument();
   });
 });

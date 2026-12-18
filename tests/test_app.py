@@ -218,3 +218,34 @@ def test_the_interface_is_served_for_its_own_addresses(db, cache, home, tmp_path
         assert c.get("/assets/app.js").text == "1"
         assert "Helo" in c.get("/../../etc/passwd").text  # never a file outside the app
         assert c.get("/api/nothing").status_code == 404
+
+
+def test_people_and_who_a_letter_is_for(client):
+    sam = client.post("/api/people", json={"name": "Sam"}).json()
+    assert client.post("/api/people", json={"name": " "}).status_code == 400
+    id = add(client, concerns=sam["id"]).json()["id"]
+    assert client.get("/api/documents").json()["documents"][0]["concerns"] == sam["id"]
+    assert client.get("/api/people").json() == [{"id": sam["id"], "name": "Sam", "letters": 1}]
+    assert client.patch(f"/api/documents/{id}", json={"concerns": None, "title": "School trip"}).json()["changed"] == ["concerns", "title"]
+    history = client.get(f"/api/documents/{id}").json()["history"]
+    assert {h["field"] for h in history} == {"concerns", "title"} and all(h["by"] == "Home" for h in history)
+    assert client.delete(f"/api/people/{sam['id']}").status_code == 200
+
+
+def test_a_new_photo_takes_the_place_of_a_poor_one(client, work, cache, home):
+    poor = add(client, arrival_date="2026-12-10").json()["id"]
+    work.run_once()
+    better = add(client, PDF + b"%sharper", arrival_date="2026-12-10", replaces=poor).json()["id"]
+    assert [d["id"] for d in client.get("/api/documents").json()["documents"]] == [better]
+    assert client.get(f"/api/documents/{poor}").status_code == 404
+    assert not (cache.root / "documents" / str(home[0]) / poor).exists()
+
+
+def test_the_manifest_lets_a_phone_add_helo_to_its_home_screen(db, cache, home, tmp_path):
+    web = tmp_path / "dist"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html>")
+    (web / "manifest.webmanifest").write_text("{}")
+    app = create_app(db, cache, acting_as=Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE], web=web)
+    with TestClient(app, base_url="http://localhost:8400") as c:
+        assert c.get("/manifest.webmanifest").headers["content-type"].startswith("application/manifest+json")

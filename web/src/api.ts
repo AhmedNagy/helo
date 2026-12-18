@@ -1,6 +1,6 @@
 // The one way to talk to Helo's server. Every change carries X-Helo, which other websites cannot send.
 import type { Lang } from "./i18n";
-import type { Device, Letter, Me, Overview } from "./types";
+import type { Device, Letter, Me, Overview, Person } from "./types";
 
 /** Sent when the server says nobody is signed in, so the app shows the sign-in screen. */
 export const SIGNED_OUT = "helo:signed-out";
@@ -32,6 +32,25 @@ async function call<T>(path: string, init: { method?: string; json?: unknown; fo
   return body as T;
 }
 
+/** Photos from a phone are large, and Wi-Fi can be slow: an upload reports how far it got. fetch cannot. */
+function upload<T>(path: string, form: FormData, progress?: (part: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/api${path}`);
+    request.setRequestHeader("X-Helo", "1");
+    request.responseType = "json";
+    request.upload.onprogress = (e) => { if (e.lengthComputable && progress) progress(e.loaded / e.total); };
+    request.onerror = () => reject(new ApiError("", 0));
+    request.onload = () => {
+      const body = (request.response ?? {}) as Record<string, unknown>;
+      if (request.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+      if (request.status >= 200 && request.status < 300) resolve(body as T);
+      else reject(new ApiError(typeof body.detail === "string" ? body.detail : "", request.status, body));
+    };
+    request.send(form);
+  });
+}
+
 export const api = {
   signIn: (login: string, password: string) => call<{ name: string }>("/sign-in", { method: "POST", json: { login, password } }),
   signOut: () => call<{ ok: true }>("/sign-out", { method: "POST" }),
@@ -42,8 +61,12 @@ export const api = {
   setMe: (change: { language?: Lang; explain_in?: Lang[] }) => call<{ ok: true }>("/me", { method: "PATCH", json: change }),
   overview: () => call<Overview>("/documents"),
   letter: (id: string) => call<Letter>(`/documents/${encodeURIComponent(id)}`),
-  add: (form: FormData) => call<{ id: string; number: number }>("/documents", { method: "POST", form }),
-  change: (id: string, change: { title?: string; arrival_date?: string | null; served_date?: string | null; done?: boolean }) =>
+  add: (form: FormData, progress?: (part: number) => void) => upload<{ id: string; number: number }>("/documents", form, progress),
+  people: () => call<Person[]>("/people"),
+  addPerson: (name: string) => call<Person>("/people", { method: "POST", json: { name } }),
+  renamePerson: (id: string, name: string) => call<{ ok: true }>(`/people/${encodeURIComponent(id)}`, { method: "PATCH", json: { name } }),
+  removePerson: (id: string) => call<{ ok: true }>(`/people/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  change: (id: string, change: { title?: string; arrival_date?: string | null; served_date?: string | null; done?: boolean; concerns?: string | null }) =>
     call<{ changed: string[]; reading_again: boolean }>(`/documents/${encodeURIComponent(id)}`, { method: "PATCH", json: change }),
   answer: (id: string, key: string, date: string | null) =>
     call<{ ok: true }>(`/documents/${encodeURIComponent(id)}/answers`, { method: "PUT", json: { key, date } }),
@@ -52,4 +75,5 @@ export const api = {
   remove: (id: string) => call<{ ok: true }>(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
+export const fileUrl = (id: string, position: number) => `/api/documents/${encodeURIComponent(id)}/files/${position}`;
 export const pageUrl = (id: string, page: number) => `/api/documents/${encodeURIComponent(id)}/pages/${page}`;

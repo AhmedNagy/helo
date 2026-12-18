@@ -16,7 +16,7 @@ from rapidfuzz import fuzz
 from ..deadlines import Dates, Deadline, Stated, deadlines_for_letter
 from .extract import TYPES
 from .forms import EMPTY, SIGNS, UNCLEAR, choices
-from .pages import Page, language_of, photo_problem
+from .pages import Page, language_of, photo_problem, poor_photo
 from .values import (Hint, currency_of, deadline_hints, find_amounts, find_dates, find_periods, is_time_span, money_role, start_of_period, western)
 
 
@@ -694,7 +694,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
 
     return {
         "language": language, "type": letter_type, "facts": [asdict(f) for f in facts], "deadlines": [_plain(d) for d in deadlines],
-        "questions": questions, "help_reasons": help_reasons,
+        "questions": questions, "help_reasons": help_reasons, "poor_photo": poor_photo(pages),
         "needs_confirmation": bool(problem) or any(not f.certain for f in facts) or any(not d.outcome.certain for d in deadlines),
     }
 

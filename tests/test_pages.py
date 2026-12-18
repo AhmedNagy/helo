@@ -63,3 +63,16 @@ def test_the_date_of_the_letter_stays_apart_from_a_sentence_beside_it():
     sentence = line("2. Sie müssen die Gaststätte am gleichen Tag schließen, an dem Ihnen dieser", 0.15, 0.56, w=0.58)
     joined = module.join_amounts([sentence, line("19.12.2012", 0.755, 0.564, w=0.08)])
     assert [l["text"] for l in joined] == [sentence["text"], "19.12.2012"]
+
+
+def test_a_poor_photo_is_named_with_its_page():
+    from helo.reading.pages import Page, photo_problem, poor_photo
+
+    clear = Page(1, "page-1.jpg", 100, 100, [{"text": "Sehr geehrte Frau Beispiel, bitte zahlen Sie bis zum 21.12.2026.", "confidence": 0.9, "box": [0, 0, 1, 1]}])
+    blurred = Page(2, "page-2.jpg", 100, 100, [{"text": "Sehr geehrte Frau Beispiel, bitte zahlen Sie bis zum 21.12.2026.", "confidence": 0.3, "box": [0, 0, 1, 1]}])
+    empty = Page(3, "page-3.jpg", 100, 100, [{"text": "Seite 3", "confidence": 0.9, "box": [0, 0, 1, 1]}])
+    printed = Page(1, "page-1.jpg", 100, 100, [], text_from="file")  # a PDF with text is never a poor photo
+    assert poor_photo([clear, printed]) is None and photo_problem([clear]) is None
+    assert poor_photo([clear, blurred, empty]) == {"page": 2, "kind": "unclear"}
+    assert poor_photo([empty]) == {"page": 3, "kind": "empty"}
+    assert photo_problem([empty]) == "Almost no text could be read on page 3. A new photo may help."

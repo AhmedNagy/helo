@@ -38,6 +38,7 @@ export interface Summary {
   served_date: string | null;
   added_at: string;
   done: boolean;
+  concerns: string | null;
   result: null | {
     type: string | null;
     error: string | null;
@@ -130,6 +131,8 @@ export interface Reading {
   old: boolean;
   usual: boolean;
   also_found: { action: string; date: string }[];
+  /** R4: the first page whose photo is too poor to read. Missing in readings from before 19 December 2026. */
+  poor_photo?: { page: number; kind: "empty" | "unclear" } | null;
 }
 
 export interface Letter {
@@ -142,6 +145,8 @@ export interface Letter {
   added_at: string;
   done: boolean;
   invented: boolean;
+  concerns: string | null;
+  history: Change[];
   pages: { number: number; width: number; height: number; text_from: string }[];
   answers: Record<string, string>;
   files: { position: number; kind: string; name: string; size: number }[];
@@ -155,4 +160,19 @@ export interface Device {
   created_at: string;
   last_seen_at: string;
   this: boolean;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  letters: number;
+}
+
+export interface Change {
+  field: "title" | "arrival_date" | "served_date" | "done" | "answer" | "concerns";
+  key: string;
+  old_value: string | null;
+  new_value: string | null;
+  at: string;
+  by: string | null;
 }

@@ -11,7 +11,7 @@ const due = (action: string, date: string | null, answer: string | null = null):
 
 function letter(id: string, deadlines: DateSummary[], more: Partial<Summary> = {}, result: Partial<NonNullable<Summary["result"]>> = {}): Summary {
   return {
-    id, number: 1, title: "", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false,
+    id, number: 1, title: "", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns: null,
     result: { type: "invoice", error: null, old: false, reader: "m", sender: "Muster", warnings: 0, headline: null, asks: null, deadlines, ...result },
     ...more,
   };

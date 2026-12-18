@@ -263,3 +263,34 @@ def test_a_letter_is_queued_once_and_a_stopped_job_comes_back(db, admin_url):
     with db.household(a) as conn:
         stopped = queue.get(conn, job)
     assert stopped["state"] == "failed" and "three times" in stopped["error"]
+
+
+# --- People and who a letter concerns ---------------------------------------------------------------------------------
+
+def test_a_letter_concerns_a_person_of_its_own_household_only(db, admin_url):
+    a, user = household(admin_url, "a", "a")
+    b, _ = household(admin_url, "b", "b")
+    with db.household(b) as conn:
+        theirs = store.add_person(conn, "Kim")["id"]
+    with db.household(a) as conn:
+        sam = store.add_person(conn, "Sam")["id"]
+        id = letter(conn, concerns=sam)["id"]
+        with pytest.raises(store.Refused, match="not part of the household"):
+            store.change_document(conn, id, {"concerns": str(theirs)}, user)
+        assert store.change_document(conn, id, {"concerns": None}, user) == {"concerns"}
+        assert store.history(conn, id)[0] | {"at": None} == {"field": "concerns", "key": "", "old_value": str(sam), "new_value": None,
+                                                              "at": None, "by": "A"}
+        store.change_document(conn, id, {"concerns": str(sam)}, user)
+        store.remove_person(conn, sam, user)  # their letters stay
+        assert store.document(conn, id)["concerns"] is None
+
+
+def test_a_new_photo_replaces_the_letter_it_was_taken_for(db, admin_url):
+    a, user = household(admin_url, "a", "a")
+    with db.household(a) as conn:
+        poor = letter(conn)["id"]
+        queue.add(conn, poor, "read", "m", ["en"])
+        new = letter(conn, PDF + b"better", replaces=poor)
+        assert [d["id"] for d in store.documents(conn, "m", ("", ""))] == [new["id"]]
+        actions = [r["action"] for r in conn.execute("SELECT action FROM access_log ORDER BY id").fetchall()]
+    assert actions[-2:] == ["document.add", "document.delete"]

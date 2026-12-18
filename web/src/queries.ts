@@ -12,5 +12,7 @@ export const useDevices = () => useQuery({ queryKey: ["devices"], queryFn: api.d
 export const useOverview = () =>
   useQuery({ queryKey: ["overview"], queryFn: api.overview, refetchInterval: (q) => (q.state.data?.jobs.length ? WHILE_WORKING : false) });
 
-export const useLetter = (id: string) =>
-  useQuery({ queryKey: ["letter", id], queryFn: () => api.letter(id), refetchInterval: (q) => (q.state.data?.jobs.length ? WHILE_WORKING : false) });
+export const useLetter = (id: string, enabled = true) =>
+  useQuery({ queryKey: ["letter", id], queryFn: () => api.letter(id), enabled, refetchInterval: (q) => (q.state.data?.jobs.length ? WHILE_WORKING : false) });
+
+export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });

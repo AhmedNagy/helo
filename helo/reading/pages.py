@@ -193,18 +193,27 @@ def _from_heic(source: Path, tmp: Path) -> Path:
     return target
 
 
-def photo_problem(pages: list[Page]) -> str | None:
-    """R4: say so when an image is too poor to read."""
+def poor_photo(pages: list[Page]) -> dict | None:
+    """R4: the first page whose picture is too poor to read. "empty": almost no text, "unclear": text read with little confidence."""
     for p in pages:
         if p.text_from == "file":
             continue
         letters = sum(len(l["text"]) for l in p.lines)
         if letters < 40:
-            return f"Almost no text could be read on page {p.number}. A new photo may help."
+            return {"page": p.number, "kind": "empty"}
         sure = sum(l["confidence"] * len(l["text"]) for l in p.lines) / letters
         if sure < 0.45:
-            return f"The text on page {p.number} is hard to read. A new photo may help."
+            return {"page": p.number, "kind": "unclear"}
     return None
+
+
+def photo_problem(pages: list[Page]) -> str | None:
+    """The same in words."""
+    if not (poor := poor_photo(pages)):
+        return None
+    if poor["kind"] == "empty":
+        return f"Almost no text could be read on page {poor['page']}. A new photo may help."
+    return f"The text on page {poor['page']} is hard to read. A new photo may help."
 
 
 _GERMAN = set("der die das und ist nicht sie ihr ihre wir mit für von den dem des ein eine einen bei zum zur auf werden bitte".split())

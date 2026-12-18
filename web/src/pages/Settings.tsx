@@ -5,6 +5,7 @@ import { LANGS, useWords, type Lang } from "../i18n";
 import { useMe } from "../queries";
 import { Segments, useAction, useTitle, useToast } from "../ui";
 import { Account } from "./Account";
+import { People } from "./People";
 
 export function Settings() {
   const { t } = useWords();
@@ -44,6 +45,7 @@ export function Settings() {
         </fieldset>
         <p className="small muted">{t.setup.explainHelp}</p>
       </section>
+      <People />
       <Account me={me} />
       <dl className="panel facts">
         <div><dt>{t.setup.household}</dt><dd>{me.household}</dd></div>

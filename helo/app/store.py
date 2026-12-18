@@ -80,8 +80,10 @@ def _uuid(value: Any) -> UUID:
 # --- Adding and changing -------------------------------------------------------------------------------------------
 
 def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: str, title: str = "", arrival_date=None,
-                 served_date=None, user: UUID | None = None, invented: bool = False, redacted: bool = False) -> dict:
-    """Keeps the files unchanged (R3), in order (R2). The same letter twice is refused with its number."""
+                 served_date=None, user: UUID | None = None, invented: bool = False, redacted: bool = False,
+                 concerns: UUID | str | None = None, replaces: UUID | str | None = None) -> dict:
+    """Keeps the files unchanged (R3), in order (R2). The same letter twice is refused with its number.
+    `replaces`: a letter whose photos were too poor (R4). It is deleted once the new one is in, in the same transaction."""
     if not uploads:
         raise Refused("Choose at least one photo or file.")
     if len(uploads) > MAX_FILES:
@@ -94,13 +96,15 @@ def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: s
     if language not in LANGUAGES:
         raise Refused("Choose the language of the letter.")
     arrived, served = _day(arrival_date, "The arrival date"), _day(served_date, "The date on the envelope")
+    person = _person(conn, concerns)
+    old = document(conn, replaces)["id"] if replaces else None
     print_ = fingerprint([u.content for u in uploads])
     try:
         with conn.transaction():
             row = conn.execute(
-                """INSERT INTO documents (title, language, arrival_date, served_date, added_by, fingerprint, invented, redacted)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, number""",
-                [str(title or "").strip()[:_TITLE], language, arrived, served, user, print_, invented, redacted]).fetchone()
+                """INSERT INTO documents (title, language, arrival_date, served_date, added_by, fingerprint, invented, redacted, concerns)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, number""",
+                [str(title or "").strip()[:_TITLE], language, arrived, served, user, print_, invented, redacted, person]).fetchone()
     except errors.UniqueViolation:
         twin = conn.execute("SELECT id, number FROM documents WHERE fingerprint = %s", [print_]).fetchone()
         raise Duplicate(twin["number"], twin["id"]) from None
@@ -110,10 +114,12 @@ def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: s
             [(row["id"], i, kind, u.name[:255], len(u.content), hashlib.sha256(u.content).hexdigest(), u.content)
              for i, (u, kind) in enumerate(zip(uploads, kinds), 1)])
     log(conn, "document.add", user=user, document=row["id"])
+    if old:
+        delete_document(conn, old, user)
     return row
 
 
-_FIELDS = {"title", "arrival_date", "served_date", "done"}
+_FIELDS = {"title", "arrival_date", "served_date", "done", "concerns"}
 
 
 def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user: UUID | None = None) -> set[str]:
@@ -121,7 +127,8 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
     id = _uuid(id)
     if unknown := set(change) - _FIELDS:
         raise Refused(f"Cannot change {', '.join(sorted(unknown))}.")
-    now = conn.execute("SELECT title, arrival_date, served_date, done_at IS NOT NULL AS done FROM documents WHERE id = %s FOR UPDATE", [id]).fetchone()
+    now = conn.execute("SELECT title, arrival_date, served_date, done_at IS NOT NULL AS done, concerns FROM documents WHERE id = %s FOR UPDATE",
+                       [id]).fetchone()
     if not now:
         raise NotFound()
     new = {}
@@ -135,6 +142,8 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
         if not isinstance(change["done"], bool):
             raise Refused("Say whether you are done with this letter.")
         new["done"] = change["done"]
+    if "concerns" in change:
+        new["concerns"] = _person(conn, change["concerns"])
     changed = {k for k, v in new.items() if v != now[k]}
     for k in sorted(changed):
         conn.execute("INSERT INTO changes (document_id, field, old_value, new_value, user_id) VALUES (%s, %s, %s, %s, %s)",
@@ -146,6 +155,58 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
     if changed:
         log(conn, "document.change", user=user, document=id)
     return changed
+
+
+def _person(conn: psycopg.Connection, value) -> UUID | None:
+    """A person of this household, or nobody."""
+    if value in (None, ""):
+        return None
+    try:
+        id = value if isinstance(value, UUID) else UUID(str(value))
+    except ValueError:
+        raise Refused("This person is not part of the household.") from None
+    if not conn.execute("SELECT 1 FROM people WHERE id = %s", [id]).fetchone():
+        raise Refused("This person is not part of the household.")
+    return id
+
+
+def people(conn: psycopg.Connection) -> list[dict]:
+    return conn.execute("""SELECT p.id, p.name, (SELECT count(*) FROM documents d WHERE d.concerns = p.id)::int AS letters
+                             FROM people p ORDER BY p.created_at""").fetchall()
+
+
+def _name(value) -> str:
+    name = str(value or "").strip()
+    if not 1 <= len(name) <= 120:
+        raise Refused("Give the person a name.")
+    return name
+
+
+def add_person(conn: psycopg.Connection, name, user: UUID | None = None) -> dict:
+    if conn.execute("SELECT count(*) AS n FROM people").fetchone()["n"] >= 30:
+        raise Refused("A household can have at most 30 people.")
+    row = conn.execute("INSERT INTO people (name) VALUES (%s) RETURNING id, name", [_name(name)]).fetchone()
+    log(conn, "person.add", user=user)
+    return row
+
+
+def rename_person(conn: psycopg.Connection, id, name, user: UUID | None = None) -> None:
+    if not conn.execute("UPDATE people SET name = %s WHERE id = %s", [_name(name), _person(conn, id)]).rowcount:
+        raise NotFound("This person is not part of the household.")
+    log(conn, "person.change", user=user)
+
+
+def remove_person(conn: psycopg.Connection, id, user: UUID | None = None) -> None:
+    """Their letters stay, concerning nobody in particular."""
+    conn.execute("DELETE FROM people WHERE id = %s", [_person(conn, id)])
+    log(conn, "person.remove", user=user)
+
+
+def history(conn: psycopg.Connection, id: UUID) -> list[dict]:
+    """What people changed, newest first, with who did it (R21)."""
+    return conn.execute("""SELECT c.field, c.key, c.old_value, c.new_value, c.at, u.name AS by
+                             FROM changes c LEFT JOIN users u ON u.id = c.user_id
+                            WHERE c.document_id = %s ORDER BY c.at DESC, c.id DESC LIMIT 100""", [id]).fetchall()
 
 
 def _text(value) -> str | None:
@@ -259,7 +320,7 @@ def newest_reading(conn: psycopg.Connection, id: UUID, reader: str) -> dict | No
 def documents(conn: psycopg.Connection, usual: str, current: tuple[str, str]) -> list[dict]:
     """Every document of the household with what the overview needs, from the reading a person sees."""
     rows = conn.execute(f"""
-        SELECT d.id, d.number, d.title, d.language, d.arrival_date, d.served_date, d.added_at, d.done_at IS NOT NULL AS done,
+        SELECT d.id, d.number, d.title, d.language, d.arrival_date, d.served_date, d.added_at, d.done_at IS NOT NULL AS done, d.concerns,
                r.id AS reading, r.error, r.reader, r.result->>'type' AS type, (r.pipeline, r.prompt) <> (%(pipeline)s, %(prompt)s) AS old,
                (SELECT value FROM facts f WHERE f.reading_id = r.id AND f.kind = 'sender' ORDER BY number LIMIT 1) AS sender,
                (SELECT count(*) FROM facts f WHERE f.reading_id = r.id AND f.kind = 'warning')::int AS warnings,
@@ -284,7 +345,8 @@ def documents(conn: psycopg.Connection, usual: str, current: tuple[str, str]) ->
                       "headline": points[0]["text"] if points else None,
                       "asks": next((p["text"] for p in points if p.get("kind") == "do"), None) if r["asked"] else None,
                       "deadlines": [x | {"answer": answers.get(r["id"], {}).get(x["key"])} for x in deadlines.get(r["reading"], [])]}
-        out.append({k: r[k] for k in ("id", "number", "title", "language", "arrival_date", "served_date", "added_at", "done")} | {"result": result})
+        out.append({k: r[k] for k in ("id", "number", "title", "language", "arrival_date", "served_date", "added_at", "done", "concerns")}
+                   | {"result": result})
     return out
 
 
@@ -297,7 +359,7 @@ def answers_by_document(conn: psycopg.Connection, id: UUID | None = None) -> dic
 
 
 def document(conn: psycopg.Connection, id: UUID | str) -> dict:
-    row = conn.execute("""SELECT id, number, title, language, arrival_date, served_date, added_at, done_at IS NOT NULL AS done, invented, redacted,
+    row = conn.execute("""SELECT id, number, title, language, arrival_date, served_date, added_at, done_at IS NOT NULL AS done, invented, redacted, concerns,
                                  (SELECT count(*) FROM document_files f WHERE f.document_id = d.id)::int AS files
                             FROM documents d WHERE id = %s""", [_uuid(id)]).fetchone()
     if not row:

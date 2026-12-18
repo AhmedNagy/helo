@@ -110,7 +110,7 @@ flowchart TB
 | Server | `helo/app/server.py` | The API under `/api`, and the built app from `web/dist` |
 | Cache | `helo/app/cache.py` | Copies of originals and page pictures on disk, for the programs that need files. Made again from the database when missing ([D52](decisions.md)) |
 | Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
-| Interface | `web/` | React screens: overview, adding a letter, one letter with its pages, settings. Words in German, English and Arabic, right to left for Arabic |
+| Interface | `web/` | React screens: sign-in, overview (filtered by person), adding a letter with the camera, one letter with its pages and details, settings with people, devices and password. Words in German, English and Arabic, right to left for Arabic. A web app manifest lets phones add it to the home screen; nothing is kept on the phone ([D63](decisions.md)) |
 | Signing in | `helo/app/auth.py`, `migrations/0002_login.sql` | Passwords, sessions, limits on wrong tries ([D60](decisions.md)) |
 | Certificates | `helo/app/tls.py`, `setup_page.py` | Helo's own certificate authority and the page phones install it from ([D59](decisions.md)) |
 | Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `user`, `status` |
@@ -156,7 +156,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 | `documents`, `document_files` | A letter, numbered within its household, and its original files in order, unchanged |
 | `readings`, `facts`, `deadlines` | Each reading in full, with its facts and deadlines also as rows for lists and the calendar |
 | `detailed_explanations`, `pages` | Written on request; page text for search |
-| `answers`, `changes` | Dates a person confirmed or corrected, and every change with the value before it |
+| `answers`, `changes` | Dates a person confirmed or corrected, and every change with the value before it, including who a letter is for (`0003_concerns.sql`) |
 | `jobs` | Waiting and running work. Survives a restart; a job that stopped Helo three times fails |
 | `access_log` | Who opened, downloaded, changed or deleted which letter, and when. Never what it says |
 

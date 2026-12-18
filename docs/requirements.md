@@ -7,16 +7,16 @@ Refer to requirements by their number in commits and tests. Don't reuse numbers;
 ## Adding documents
 
 - **R1** The user can photograph a document on a phone, upload a PDF or image, or forward an email with attachments.
-- **R2** Several photos can be combined into one document, in order.
+- **R2** Several photos can be combined into one document, in order. In the family app the pages can be moved before sending (since 19 December 2026).
 - **R3** The original file is kept unchanged. In the family app the database gives Helo no right to change it (since 18 December 2026).
-- **R4** If an image is too poor to read, Helo says so and asks for a new one.
+- **R4** If an image is too poor to read, Helo says so and asks for a new one. In the family app it names the page and offers to take new photos, which then replace the poor ones ([D61](decisions.md), since 19 December 2026).
 - **R5** Helo asks when the letter arrived, and for the envelope if it was formally served.
 
 Email forwarding needs a reachable mail address. It may start as "upload the email file" while Helo runs at home.
 
 ## Understanding
 
-- **R6** Helo shows the sender, the type of document, what it asks for, amounts, dates, and who in the household it concerns.
+- **R6** Helo shows the sender, the type of document, what it asks for, amounts, dates, and who in the household it concerns. In the family app a letter can be marked as being for one person, and the overview can show one person's letters ([D62](decisions.md), since 19 December 2026).
 - **R34** It says what the reader really needs to know, also when there is no deadline: what to do or stop doing, dangers, money, changes, what is granted or refused, conditions, and until when something is valid. Each point can be shown in the document. The list is never presented as complete. Owner's request of 17 December 2026, in the workbench and on the simple page since the same day.
 - **R35** It also accepts documents that are no letters, such as identity cards, permits, certificates and payslips. If a document is valid until a date, Helo shows that date as such, not as something to do.
 - **R7** It explains this in the user's chosen language, keeping important German terms beside the translation.
@@ -57,7 +57,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026. Choosing a model ([D58](decisions.md)) happens in the settings only, where models are named.
 - **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
 - **R25** The interface works in German, English and Arabic, including right-to-left layout.
-- **R26** It is usable on a phone browser.
+- **R26** It is usable on a phone browser. The family app can be added to the home screen like an app, and shows how far an upload has got.
 - **R27** Text has sufficient contrast and works with screen readers.
 - **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).
 - **R29** Backup and restore has been tested, not only configured.

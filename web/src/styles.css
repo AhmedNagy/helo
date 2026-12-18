@@ -106,7 +106,11 @@ details > summary { min-height: 34px; display: list-item; align-content: center;
 
 /* Adding a letter */
 .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
-.pages li { display: grid; gap: 6px; }
+.pages li { display: grid; gap: 6px; align-content: start; }
+.pages .tools { gap: 6px; }
+.pages .tools button { min-height: 40px; padding-inline: 10px; flex: 1; }
+.sending { display: grid; gap: 4px; max-width: 420px; }
+.sending progress { width: 100%; height: 10px; accent-color: var(--blue); }
 .pages img, .pages .file { width: 100%; height: 170px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; }
 .pages .file { display: grid; place-items: center; padding: 8px; background: var(--sunken); font-size: .875rem; overflow-wrap: anywhere; text-align: center; overflow: hidden; }
 
@@ -171,3 +175,9 @@ dialog.viewer { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100d
 .devices { display: grid; gap: 0; }
 .devices li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .devices li:first-child { border-top: 0; padding-top: 0; }
+
+/* A letter's details */
+.letter-details { gap: 12px; }
+.letter-details h3 { font-size: 1rem; margin-top: 6px; }
+.letter-details .row a { overflow-wrap: anywhere; }
+.end-items { align-items: end; }

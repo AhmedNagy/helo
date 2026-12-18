@@ -8,6 +8,7 @@ import { name, stepText, when } from "../logic";
 import { useLetter, useMe } from "../queries";
 import type { Deadline, Explanation, Fact, Job, Letter, Place, Reading } from "../types";
 import { Field, Mark, Notice, Spinner, problem, useAction, useConfirm, useTitle, useToast } from "../ui";
+import { Details } from "./Details";
 import { Viewer, type Point } from "./Viewer";
 
 export function LetterPage() {
@@ -57,20 +58,24 @@ function Content({ letter, point }: { letter: Letter; point: (p: Place) => void 
     </button>
   );
   if (reading && (!r || r.error || r.old)) {
-    return (<><h1>{t.read.title}</h1><Working job={reading} /></>);
+    return (<><h1>{t.read.title}</h1><Working job={reading} /><Bottom letter={letter} /></>);
   }
-  if (!r) return (<><h1>{t.read.notReadTitle}</h1><div>{again}</div><Bottom letter={letter} /></>);
+  if (!r) return (<><h1>{t.read.notReadTitle}</h1><div>{again}</div><Details letter={letter} /><Bottom letter={letter} /></>);
   if (r.error) {
     return (
       <>
         <h1>{t.read.errorTitle}</h1>
         <Notice tone="bad"><p>{r.error}</p><p>{t.read.newPhoto}</p></Notice>
-        <div>{again}</div>
+        <div className="row">
+          <Link className="button main" to={`/add?replaces=${letter.id}`}>{t.view.newPhoto}</Link>
+          {again}
+        </div>
+        <Details letter={letter} />
         <Bottom letter={letter} />
       </>
     );
   }
-  return (<><Result letter={letter} reading={r} point={point} job={reading} /><Bottom letter={letter} /></>);
+  return (<><Result letter={letter} reading={r} point={point} job={reading} /><Details letter={letter} /><Bottom letter={letter} /></>);
 }
 
 function Working({ job }: { job: Job }) {
@@ -104,7 +109,7 @@ function Bottom({ letter }: { letter: Letter }) {
           {letter.done ? t.view.notDone : t.view.done}
         </button>
       ) : null}
-      <button className="danger" disabled={busy || letter.jobs.length > 0} onClick={async () => {
+      <button className="danger" disabled={busy} onClick={async () => {
         if (!(await ask(t.view.deleteAsk, t.view.deleteText, t.view.deleteConfirm))) return;
         await run(async () => { await api.remove(letter.id); await refresh(); navigate("/"); });
       }}>
@@ -141,6 +146,13 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
         <div className="working" role="status"><Spinner /><div><strong>{t.read.again}</strong><p className="muted">{t.read.againHelp}</p></div></div>
       ) : !letter.invented && (r.old || !r.usual) ? (
         <Notice><p>{t.read.better}</p><div><button disabled={busy} onClick={() => run(async () => { await api.readAgain(letter.id); await refresh(); })}>{t.read.readAgain}</button></div></Notice>
+      ) : null}
+      {r.poor_photo && !job ? (
+        <Notice tone="check">
+          <p><strong>{r.poor_photo.kind === "empty" ? t.view.poorEmpty(r.poor_photo.page) : t.view.poorUnclear(r.poor_photo.page)}</strong></p>
+          <p>{t.view.poorHelp}</p>
+          <div><Link className="button main" to={`/add?replaces=${letter.id}`}>{t.view.newPhoto}</Link></div>
+        </Notice>
       ) : null}
       {warnings.length ? (
         <Notice tone="bad">
