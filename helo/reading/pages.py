@@ -56,7 +56,7 @@ class Page:
         return "\n".join(l["text"] for l in self.lines)
 
 
-INDEX = "pages-8.json"  # raise when pages are read differently
+INDEX = "pages-9.json"  # raise when pages are read differently
 MOST_GAPS = 15  # on a page
 _locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
@@ -150,6 +150,8 @@ def _read_again(lines: list[dict], signs: list[dict], folder: Path, name: str) -
 
 _ONLY_NUMBERS = re.compile(r"^[-+\d٠-٩.,٫٬%\s]*\d[\d٠-٩.,٫٬%\s-]*(?:€|EUR|Euro|CHF|USD|\$|£|يورو|ريال|جنيه|درهم|دولار|ر\.?\s?س\.?|ج\.?\s?م\.?|د\.?\s?إ\.?)?$|^[€£$]\s?[\d.,]+$"
                            r"|^[\d٠-٩۰-۹]{1,4}([./-])[\d٠-٩۰-۹]{1,2}\1[\d٠-٩۰-۹]{2,4}$")
+_DATE_ONLY = re.compile(r"^[\d٠-٩۰-۹]{1,4}([./-])\s?[\d٠-٩۰-۹]{1,2}\1\s?[\d٠-٩۰-۹]{2,4}$")
+_LABEL_WORDS = 8  # a label in a table is short, such as "Schulbedarf § 28 Abs.3 SGB II". A line with more words is a sentence
 
 
 def join_amounts(lines: list[dict]) -> list[dict]:
@@ -166,6 +168,10 @@ def join_amounts(lines: list[dict]) -> list[dict]:
         x, y, w, h = number["box"]
         row = [l for l in out if l is not number and abs(level(l) - level(number)) < 0.5 * max(h, 0.008)
                and not _ONLY_NUMBERS.match(l["text"].strip())]
+        if _DATE_ONLY.match(number["text"].strip()):
+            # A date beside a label ("Fällig am") belongs to it. Beside a sentence of the body it is the date of the letter,
+            # printed in a column of its own: joined, it would seem to belong to that sentence.
+            row = [l for l in row if len(l["text"].split()) <= _LABEL_WORDS]
         if not row:
             continue
         label = min(row, key=lambda l: min(abs(x - l["box"][0] - l["box"][2]), abs(l["box"][0] - x - w)))

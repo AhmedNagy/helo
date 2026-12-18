@@ -151,6 +151,7 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-17 | Qwen4 35B A3B 4-bit (Unsloth), version 13, **invented samples**, German, with a form whose answers are stored apart | 16 | 11 of 11 | 0 | 48 of 48 | 1 of 16 |
 | 2026-12-17 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 | 2026-12-17 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
+| 2026-12-18 | Qwen4 35B A3B 4-bit (Unsloth), version 14, **invented samples** | 20 | same as version 13 | 0 | same | same |
 
 The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 

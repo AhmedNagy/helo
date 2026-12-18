@@ -42,3 +42,24 @@ def test_a_failure_leaves_nothing_that_looks_complete(tmp_path, monkeypatch):
         with pytest.raises(UnreadableFile):
             load_pages([], tmp_path / "x")
     assert not list((tmp_path / "x").glob("page*"))
+
+
+def line(text, x, y, w=0.1, h=0.01):
+    return {"text": text, "confidence": 1.0, "box": [x, y, w, h]}
+
+
+def test_an_amount_goes_back_beside_its_label():
+    joined = module.join_amounts([line("Noch zu zahlen", 0.1, 0.5), line("312,40 €", 0.8, 0.5)])
+    assert [l["text"] for l in joined] == ["Noch zu zahlen  312,40 €"]
+
+
+def test_a_date_goes_back_beside_a_label_in_a_table():
+    joined = module.join_amounts([line("Schulbedarf § 28 Abs.3 SGB II", 0.1, 0.5), line("01.06.2010", 0.8, 0.5)])
+    assert [l["text"] for l in joined] == ["Schulbedarf § 28 Abs.3 SGB II  01.06.2010"]
+
+
+def test_the_date_of_the_letter_stays_apart_from_a_sentence_beside_it():
+    """Seen in a public notice: joined, the letter's date seemed to belong to the body, and Helo found no date of the letter."""
+    sentence = line("2. Sie müssen die Gaststätte am gleichen Tag schließen, an dem Ihnen dieser", 0.15, 0.56, w=0.58)
+    joined = module.join_amounts([sentence, line("19.12.2012", 0.755, 0.564, w=0.08)])
+    assert [l["text"] for l in joined] == [sentence["text"], "19.12.2012"]

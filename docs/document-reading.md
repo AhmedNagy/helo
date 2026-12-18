@@ -103,6 +103,10 @@ It takes about 15 seconds a page for numbers and 25 more for a form. With the fi
 
 The boxes had been found before, but text recognition had merged many of them with the next word, and Helo then took them for letters. Now another box of the same size in the same row or column settles it. The handwriting comes from fonts, so real handwriting will be harder.
 
+### Solved on 18 December 2026
+
+- **The date of the letter behind a sentence.** Helo puts a table's amounts back beside their labels, and treated a date printed far right like such an amount. In a public notice it joined the date of the letter to a sentence of the body, so Helo found no date and asked. Now a date joins only a short label of up to eight words, such as "Schulbedarf § 28 Abs.3 SGB II", never a sentence. Of 75 PDFs and 364 photo pages in the samples and test sets, only that notice reads differently. Read again by Qwen, it finds the date with no doubt. The notice still asks for confirmation, because of its deadline.
+
 ### Not solved
 
 - Round buttons on scans and photos. In fillable PDFs they are read.
@@ -111,7 +115,6 @@ The boxes had been found before, but text recognition had merged many of them wi
 - Photos of forms whose entries stand *below* their headings, if a field is empty. The next entry can slip into its place. In PDFs this is solved.
 - Single digits and column headings that text recognition overlooks on photos. They are shown as [?], not guessed.
 - XFA forms, which only Adobe's programs can open.
-- A PDF can store a word from the right-hand column on the same line as the sentence beside it. In one public sample the date of the letter ended up behind a sentence in the body, so Helo found no date and asked. Splitting such lines would change every PDF, which reads well now, so it waits for a real letter that needs it.
 
 ## Which model
 
