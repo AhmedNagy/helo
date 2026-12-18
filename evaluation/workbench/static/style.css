@@ -221,3 +221,13 @@ code { font: .875em ui-monospace, SFMono-Regular, Menlo, monospace; background: 
   .fact .why { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } .bar i { transition: width .3s; } }
+
+/* Writing the answers: lines of the letter to pick from */
+.pick { position: absolute; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: copy; }
+.pick:hover { background: rgb(255 212 46 / .35); outline: 1px solid var(--yellow-line); }
+.pick.picked { background: rgb(23 105 63 / .18); outline: 1px solid var(--green); }
+.aimed { outline: 2px solid var(--blue); outline-offset: 1px; }
+.pick-hint:empty { display: none; }
+.pick-hint .quote { font-style: italic; }
+.count summary { cursor: pointer; color: var(--blue); }
+.count .row { margin: 8px 0 4px; align-items: center; }

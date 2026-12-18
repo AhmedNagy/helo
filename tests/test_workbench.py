@@ -407,3 +407,18 @@ def test_a_request_that_stands_nowhere_in_the_letter_is_marked(tmp_path, monkeyp
     assert UNBACKED in problems("Sie können bis zum 31.12.2026 kündigen.")  # possible, not asked
     REQUEST[0] = "Bitte unterschreiben Sie den Vertrag."
     assert UNBACKED not in problems("Bitte unterschreiben Sie den Vertrag.")
+
+
+def test_the_lines_of_the_letter_can_be_picked_for_the_answers(web):
+    id = upload(web).json()["id"]
+    page, = web.get(f"/api/documents/{id}").json()["pages"]
+    assert page["text_from"] == "file"
+    line = next(l for l in page["lines"] if l["text"] == TEXT[3])
+    assert line["dates"] == [{"date": "2026-12-21", "doubt": None}] and line["amounts"] == ["80.00"]
+
+
+def test_days_can_be_counted_while_writing_the_answers(web):
+    assert web.get("/api/count", params={"start": "2027-01-02", "number": 2, "unit": "weeks"}).json()["next_working"] == "2027-01-18"
+    wrong = web.get("/api/count", params={"start": "2027-01-02", "number": 2, "unit": "years"})
+    assert wrong.status_code == 400 and "days, weeks or months" in wrong.json()["detail"]
+    assert web.get("/api/count", params={"start": "soon", "number": 2, "unit": "weeks"}).json()["detail"] == "Choose the day to count from."

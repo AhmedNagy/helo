@@ -254,6 +254,7 @@ sequenceDiagram
 - **The terminal shows progress, not contents.** `evaluation/console.py` prints the letter's number, the step, counts and times. It never prints a title, sender, amount or date, and for a fault only its kind and place in the code.
 - **Stopping is safe.** Ctrl+C ends a running model at once. An interrupted letter keeps its earlier result and is not recorded as failed.
 - **The workbench answers this computer only**, unless it is started with `--network`. Then it also listens on the computer's home network address, and every other device must type an access code that is new at each start (`evaluation/workbench/access.py`). Five wrong codes in a minute block further tries. The connection is not encrypted, so this is for a trusted home network, not for guest or public Wi-Fi. Requests from other websites are always refused.
+- **Writing the correct answers uses code only** (`evaluation/labelling.py`). The workbench offers the lines of the page, with the dates and amounts code finds in them, and plain counting of days. A model never sees a letter before its answers are written, so they stay independent ([how](evaluation.md#writing-them-quickly)).
 - **Not yet:** households (Phase 1 has one user and no database) and a log of who opened what.
 
 ## Development machines

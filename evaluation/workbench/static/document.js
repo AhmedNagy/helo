@@ -33,7 +33,8 @@ export async function documentView(app, id) {
     tabs.replaceChildren(...[["understood", "What Helo understood"], ["answers", "Correct answers"], ["manage", "Manage"]].map(([k, t]) =>
       h("button", { role: "tab", "aria-selected": String(k === tab), onclick: () => open(k) }, t)));
     point(null);
-    body.replaceChildren(...[{ understood, answers, manage }[tab](app, d, point)].flat(Infinity).filter(Boolean));
+    paper.querySelectorAll(".pick").forEach((e) => e.remove());
+    body.replaceChildren(...[{ understood, answers, manage }[tab](app, d, point, paper)].flat(Infinity).filter(Boolean));
   };
   open(memory.tab);
 
@@ -213,57 +214,152 @@ const flow = (r) => h("details", { class: "panel" }, h("summary", {}, `What Helo
   h("p", { class: "small muted" }, `${r.reader.name}, ${r.reader.version}. Version ${r.pipeline}, instructions ${r.prompt}. Read ${new Date(r.read_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.`));
 
 // --- Correct answers ------------------------------------------------------------------------------
+// Click a field, then a line of the letter: code copies the line, or the date or amount in it. The person checks and decides.
 
-function answers(app, d) {
+function answers(app, d, point, paper) {
   const w = app.state.words, a = d.label ?? { amounts: [], deadlines: [], image_quality: "good" };
   const input = (value, type = "text") => h("input", { type, value: value ?? "", dir: type === "text" ? "auto" : null });
+  let target = null;
+  const aim = (el, kind, hint, more = {}) => {
+    el.addEventListener("focus", () => {
+      form.querySelectorAll(".aimed").forEach((e) => e.classList.remove("aimed"));
+      el.classList.add("aimed");
+      target = { el, kind, hint, ...more };
+    });
+    return el;
+  };
+  // A field that can be filled from the letter, with a line below it that says where the value came from.
+  const picked = (text, el, kind, help, more) => {
+    const hint = h("span", { class: "small pick-hint", "aria-live": "polite" });
+    aim(el, kind, hint, more);
+    return h("label", { class: "field" }, h("span", {}, text), el, help && h("span", { class: "small muted" }, help), hint);
+  };
+  const choose = (hint, el, options, show, then) => hint.append(h("span", { class: "row", style: { gap: "6px", "margin-top": "4px" } },
+    options.map((o) => h("button", { type: "button", class: "small", onclick: () => { el.value = o.value; hint.replaceChildren(`Taken: ${show(o)}.`); then?.(o); } }, show(o)))));
+
+  const fill = (line, page, add) => {
+    if (!target) return toast("First click the field you want to fill, then the line in the letter.");
+    const { el, kind, hint } = target, scanned = page.text_from === "image" && /\d/.test(line.text);
+    const from = [`From page ${page.number}: `, h("span", { class: "quote", dir: "auto" }, line.text), scanned ? h("span", { class: "muted" }, " Read from a picture: compare the numbers with the page.") : null];
+    hint.replaceChildren(...from.filter(Boolean));
+    if (kind === "text") {
+      el.value = add && el.value ? `${el.value} ${line.text}` : line.text;
+      target.then?.(line);
+    } else if (kind === "date") {
+      const sure = line.dates.filter((x) => !x.doubt);
+      if (sure.length === 1 && line.dates.length === 1) { el.value = sure[0].date; hint.append(h("span", { class: "muted" }, ` Taken: ${day(sure[0].date)}.`)); }
+      else if (!line.dates.length) hint.append(h("strong", {}, " No date found in this line. Type it yourself."));
+      else {
+        line.dates.filter((x) => x.doubt).forEach((x) => hint.append(h("span", { class: "muted" }, ` ${x.doubt}`)));
+        hint.append(h("span", {}, " Which date is meant?"));
+        choose(hint, el, line.dates.map((x) => ({ value: x.date })), (o) => day(o.value));
+      }
+    } else if (kind === "amount") {
+      const setCurrency = () => { if (line.currency && target.currency) target.currency.value = line.currency; };
+      if (line.amounts.length === 1) { el.value = line.amounts[0]; setCurrency(); hint.append(h("span", { class: "muted" }, ` Taken: ${line.amounts[0]}.`)); }
+      else if (!line.amounts.length) hint.append(h("strong", {}, " No amount found in this line. Type it yourself."));
+      else { hint.append(h("span", {}, " Which amount is meant?")); choose(hint, el, line.amounts.map((x) => ({ value: x })), (o) => o.value, setCurrency); }
+    }
+    el.dispatchEvent(new Event("change"));
+    el.focus();
+  };
+
+  // Transparent buttons over each line of the letter. Only a mouse aid: every field can also be typed.
+  if (!d.sample) for (const page of d.pages) {
+    const sheet = paper.querySelector(`[data-page="${page.number}"]`);
+    sheet?.append(...page.lines.map((line) => {
+      const [x, y, ww, hh] = line.box;
+      const spot = h("button", { type: "button", class: "pick", tabindex: "-1", "aria-hidden": "true", title: line.text,
+        style: { left: `${x * 100 - 0.4}%`, top: `${y * 100 - 0.2}%`, width: `${ww * 100 + 0.8}%`, height: `${hh * 100 + 0.4}%` },
+        onmousedown: (e) => e.preventDefault(),  // keeps the focus in the field
+        onclick: (e) => { sheet.querySelectorAll(".picked").forEach((s) => s.classList.remove("picked")); spot.classList.add("picked"); fill(line, page, e.shiftKey); } });
+      return spot;
+    }));
+  }
+
   const f = {
     type: select([["", "Choose"], ...Object.entries(w.types)], a.type ?? "", { required: true }), sender: input(a.sender), concerns: input(a.concerns),
     printed_date: input(a.printed_date, "date"), posted_date: input(a.posted_date, "date"), request: input(a.request), note: input(a.note),
     image_quality: select([["good", "Good"], ["poor", "Poor"], ["unreadable", "Unreadable"]], a.image_quality),
   };
+  const arrived = input(d.arrival_date, "date"), served = input(d.served_date, "date");
   f.sender.required = true;
   const box = (text, key, help) => { const el = check(text, !!a[key], {}, help); f[key] = el.querySelector("input"); return el; };
   const rows = (items, make, label) => {
     const list = h("div", { class: "side", style: { gap: "10px" } });
-    const add = (item) => { const row = make(item); row.el.append(h("div", {}, h("button", { type: "button", class: "plain danger small", onclick: () => row.el.remove() }, "Remove"))); row.el.read = row.read; list.append(row.el); };
+    const add = (item) => { const row = make(item); row.el.append(h("div", {}, h("button", { type: "button", class: "plain danger small", onclick: () => row.el.remove() }, "Remove"))); row.el.read = row.read; list.append(row.el); return row; };
     items.forEach(add);
-    return { el: h("div", { class: "side", style: { gap: "10px" } }, list, h("div", {}, h("button", { type: "button", onclick: () => add({}) }, label))), read: () => [...list.children].map((e) => e.read()) };
+    return { el: h("div", { class: "side", style: { gap: "10px" } }, list, h("div", {}, h("button", { type: "button", onclick: () => add({}).first?.focus() }, label))), read: () => [...list.children].map((e) => e.read()) };
   };
   const amounts = rows(a.amounts, (x) => {
     const kind = select(Object.entries(w.amount_kinds), x.kind ?? "payment_due"), value = input(x.value, "number"), currency = input(x.currency ?? "EUR");
     value.step = "0.01";
-    return { el: h("div", { class: "edit-row" }, h("div", { class: "grid2" }, field("Kind", kind), field("Amount", value), field("Currency", currency))), read: () => ({ kind: kind.value, value: value.value, currency: currency.value }) };
+    return { first: value, el: h("div", { class: "edit-row" }, h("div", { class: "grid2" }, field("Kind", kind), picked("Amount", value, "amount", null, { currency }), field("Currency", currency))),
+      read: () => ({ kind: kind.value, value: value.value, currency: currency.value }) };
   }, "Add an amount");
   const deadlines = rows(a.deadlines, (x) => {
     const action = select(Object.entries(w.actions), x.action ?? "pay"), date = input(x.date, "date"), source = input(x.source_text), critical = check("Critical", x.critical ?? true, {}, "Missing it could cost money, a right or a service.");
-    return { el: h("div", { class: "edit-row" }, h("div", { class: "grid2" }, field("What for", action), field("Last day", date)), field("Words in the letter", source), critical),
+    const counter = counting(date, () => served.value || arrived.value);
+    return { first: source, el: h("div", { class: "edit-row" },
+      picked("Words in the letter", source, "text", "Shift-click further lines to add them.", { then: (line) => line.periods[0] && counter.suggest(line.periods[0]) }),
+      h("div", { class: "grid2" }, field("What for", action), picked("Last day", date, "date")), counter.el, critical),
       read: () => ({ action: action.value, date: date.value, source_text: source.value, critical: critical.querySelector("input").checked, rule: x.rule }) };
   }, "Add a deadline");
 
-  const form = h("form", { onsubmit: guard(async (e) => {
-    e.preventDefault();
+  const next = () => app.state.documents.find((x) => !x.sample && x.set !== "household" && !x.has_answers && x.id !== d.id);
+  const save = (onward) => guard(async () => {
+    if (!form.reportValidity()) return;
+    if (!d.sample && (arrived.value !== (d.arrival_date ?? "") || served.value !== (d.served_date ?? "")))
+      await api(`/documents/${d.id}`, { method: "PATCH", body: { arrival_date: arrived.value, served_date: served.value } });
     const body = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.type === "checkbox" ? el.checked : el.value || null]));
     await api(`/documents/${d.id}/answers`, { method: "PUT", body: { ...body, amounts: amounts.read(), deadlines: deadlines.read() } });
-    toast("Answers saved.");
     memory.tab = "understood";
     await app.refresh();
-  }) },
-    h("div", { class: "grid2" }, field("Kind of letter", f.type), field("Sender", f.sender, "As written in the letterhead."), field("Date on the letter", f.printed_date), field("Posting date", f.posted_date, "Only if the letter states it."),
-      field("Who it concerns", f.concerns), field("Picture quality", f.image_quality)),
+    const after = onward && next();
+    if (after) location.hash = `#/document/${after.id}`;
+    toast(after ? "Answers saved. This is the next letter without answers." : onward ? "Answers saved. Every letter has answers now." : "Answers saved.");
+  });
+
+  const form = h("form", { onsubmit: (e) => { e.preventDefault(); save(true)(e); } },
+    h("div", { class: "grid2" }, field("Kind of letter", f.type), picked("Sender", f.sender, "text", "As written in the letterhead."),
+      picked("Date on the letter", f.printed_date, "date"), picked("Posting date", f.posted_date, "date", "Only if the letter states it."),
+      field("Arrived on", arrived, "The day it was in the letterbox."), field("Date on the yellow envelope", served, "Only if formally delivered (Zustellung)."),
+      picked("Who it concerns", f.concerns, "text"), field("Picture quality", f.image_quality)),
     h("h3", {}, "Amounts"), amounts.el,
     h("h3", {}, "Deadlines"), h("p", { class: "small muted" }, "Work out the last day yourself. Count only holidays that apply in every state. For rules, see “How it works”."), deadlines.el,
-    field("What the letter asks for", f.request),
+    picked("What the letter asks for", f.request, "text"),
     h("div", { class: "side", style: { gap: "10px" } }, box("Formally delivered (Zustellung)", "served_formally"), box("Needs help from a professional", "needs_professional"), box("Fake or suspicious", "suspicious")),
-    field("Note", f.note, "Why was it difficult? It will be difficult for Helo too."),
-    d.sample ? null : h("div", {}, h("button", { class: "main" }, "Save answers")));
+    picked("Note", f.note, "text", "Why was it difficult? It will be difficult for Helo too."),
+    d.sample ? null : h("div", { class: "row" }, h("button", { class: "main" }, "Save and open the next letter"), h("button", { type: "button", onclick: save(false) }, "Save")));
   if (d.sample) form.querySelectorAll("input, select, button").forEach((e) => (e.disabled = true));
+  const c = app.state.collection;
   return [
     d.sample ? h("div", { class: "notice" }, h("p", {}, "This letter is invented, so its answers are fixed.")) : d.late_answers || (!d.label && d.reading)
       ? h("div", { class: "notice check" }, h("p", {}, "Helo read this letter before the answers were written, so it is left out of the score."))
       : !d.label ? h("div", { class: "notice check" }, h("strong", {}, "Write this before Helo reads the letter"), h("p", {}, "Use only the letter itself. Helo's result is compared with your answers.")) : null,
+    d.sample ? null : h("p", { class: "small muted" }, h("strong", {}, "Quicker: "), "click a field, then the line in the letter on the left. Check what is taken; you can always type instead. ",
+      `${c.labelled} of ${plural(c.total, "letter")} have answers, ${c.target} are needed.`),
     h("section", { class: "panel" }, form),
   ];
+}
+
+// Plain counting from a day. Which day the period starts and whether a weekend moves it stays the person's decision.
+function counting(date, start) {
+  const from = h("input", { type: "date", "aria-label": "Count from" }), number = h("input", { type: "number", min: 1, max: 400, style: { width: "5em" }, "aria-label": "Number" });
+  const unit = select([["days", "days"], ["weeks", "weeks"], ["months", "months"]], "weeks", { "aria-label": "Unit" }), out = h("div", { class: "small", "aria-live": "polite" });
+  const use = (iso, text) => h("button", { type: "button", class: "small", onclick: () => { date.value = iso; out.replaceChildren(`Taken: ${day(iso, true)}.`); } }, text);
+  const run = guard(async () => {
+    if (!from.value || !number.value) return out.replaceChildren();
+    const r = await api(`/count?start=${from.value}&number=${number.value}&unit=${unit.value}`);
+    out.replaceChildren(h("div", {}, h("strong", {}, day(r.date, true)), r.not_working ? ` is ${r.not_working}.` : null),
+      h("div", { class: "row", style: { gap: "6px", "margin-top": "4px" } }, use(r.date, "Use this day"),
+        r.next_working ? use(r.next_working, `Use the next working day, ${day(r.next_working, true)}`) : null));
+  });
+  for (const el of [from, number, unit]) el.addEventListener("change", run);
+  const el = h("details", { class: "count", ontoggle: () => { if (!from.value) from.value = start(); run(); } }, h("summary", { class: "small" }, "Count days"),
+    h("div", { class: "row small" }, "From", from, "plus", number, unit), out,
+    h("p", { class: "small muted" }, "The day you count from does not count. Choose the start yourself: arrival, delivery or the date the letter names."));
+  return { el, suggest: (p) => { number.value = p.number; unit.value = p.unit; if (el.open) run(); } };
 }
 
 // --- Manage -----------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ Phase 1 test tool, not the Phase 2 application: one access code instead of accou
 from __future__ import annotations
 
 import socket
+from datetime import date
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ from helo.reading.pipeline import PIPELINE_VERSION, STEPS, explanation_languages
 
 from ..console import Console, Silent
 from ..jobs import Jobs
+from ..labelling import count, pickable
 from ..score import TARGETS, compare, comparison, group_of, scores
 from ..store import (TARGET_COUNTS, TARGET_DEVELOPMENT, TARGET_EXTRA, TARGET_FINAL, TARGET_TOTAL, Document, Store, StoreError,
                      private_location)
@@ -202,7 +204,8 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
         out = summary(d, result)
         try:
             pages = load_pages(d.files, d.pages)
-            out["pages"] = [{"number": p.number, "width": p.width, "height": p.height} for p in pages]
+            out["pages"] = [{"number": p.number, "width": p.width, "height": p.height, "text_from": p.text_from,
+                             "lines": pickable(p, d.meta["language"])} for p in pages]
         except Exception as e:  # noqa: BLE001 - the page stays usable when a file is broken
             out["pages"], out["page_error"] = [], str(e) if isinstance(e, RuntimeError) else type(e).__name__
         out["label"] = label
@@ -213,6 +216,13 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
             if label and not result["error"]:
                 out["comparison"] = vars(compare(label, result))
         return out
+
+    @app.get("/api/count")
+    def counted(start: str, number: int, unit: str):
+        try:
+            return count(date.fromisoformat(start), number, unit)
+        except ValueError as e:
+            raise StoreError(str(e) if "Count" in str(e) or "number" in str(e) else "Choose the day to count from.") from None
 
     @app.patch("/api/documents/{id}")
     async def change(id: str, request: Request):

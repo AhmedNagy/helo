@@ -72,6 +72,17 @@ The example has no posting date, so the label uses the printed date as the earli
 
 Count only [nationwide holidays](german-letters.md#calculation-rules), as Helo does. Otherwise a state holiday looks like a mistake.
 
+### Writing them quickly
+
+Since 18 December 2026 the workbench helps, without letting a model near the answers:
+
+- **Add many letters at once.** In “Add document”, drop several files and tick “Each file is a separate letter”. Each gets its file name as title and the set Helo suggests at that moment, so the split into 40 and 70 stays as described above. Arrival dates go into the answers form.
+- **Click instead of typing.** Click a field of the answers, then a line of the letter. The line is copied, or the date or amount in it. If a line holds several, you choose; a date that could be read two ways is never taken by itself. Below the field you see which line it came from. For photos, compare the numbers with the picture: they come from text recognition, which can misread digits.
+- **Count days.** Each deadline has “Count days”: from a day, plus days, weeks or months, with the weekday and whether it is a weekend or nationwide holiday. It never decides where a period starts or which rule applies.
+- **Save and open the next letter** without answers, until none is left.
+
+Only code reads the letter for this (the text in the file, or Apple's text recognition), never a model, so the answers stay independent of what Helo's model understands.
+
 ## What is compared
 
 1. Qwen4 35B on the Mac, the model Helo uses ([D41](decisions.md)). The model built into macOS was compared with it until version 11
