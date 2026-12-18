@@ -1,0 +1,98 @@
+// The screens with a stand-in server: what a person sees, and what is sent.
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App, makeClient } from "./App";
+import type { Letter, Me, Overview } from "./types";
+
+const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"] }, model_ready: true,
+  versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
+
+const LETTER: Letter = {
+  id: "l1", number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-10", done: false, invented: false,
+  pages: [{ number: 1, width: 800, height: 1100, text_from: "file" }], answers: {}, files: [], jobs: [],
+  reading: {
+    id: "r1", error: null, type: "invoice", reader: { id: "m", name: "Qwen" }, help_reasons: [], old: false, usual: true, also_found: [], detailed: {},
+    facts: [{ id: 0, kind: "sender", value: "Muster GmbH", detail: "", page: 1, boxes: [[0.1, 0.1, 0.2, 0.02]], source_text: "Muster GmbH", certain: true, reasons: [] }],
+    deadlines: [{ key: "pay:2099-01-15", action: "pay", date: "2099-01-15", certain: true, critical: true, rule: null, facts: [0], steps: [], reasons: [], questions: [], possible: [] }],
+    explanations: { en: { summary: "A bill.", request: "Pay it.", important: { points: [], left_out: [] } } },
+  },
+};
+
+let overview: Overview;
+let sent: { url: string; method: string; body: unknown; helo: string | null }[];
+
+beforeEach(() => {
+  overview = { documents: [], jobs: [], model_ready: true };
+  sent = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET";
+    sent.push({ url, method, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body, helo: new Headers(init.headers).get("X-Helo") });
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    if (url === "/api/me") return reply(ME);
+    if (url === "/api/documents" && method === "GET") return reply(overview);
+    if (url === "/api/documents" && method === "POST") return reply({ detail: "You already added this letter, as number 3.", id: "l1" }, 409);
+    if (url === "/api/documents/l1") return reply(LETTER);
+    if (url === "/api/documents/l1/answers") return reply({ ok: true });
+    return reply({ detail: "Unknown address." }, 404);
+  }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.pushState({}, "", "/");
+});
+
+const show = (path: string) => {
+  window.history.pushState({}, "", path);
+  return render(<App client={makeClient()} />);
+};
+
+describe("the family app", () => {
+  it("welcomes a household without letters and never says that nothing is due", async () => {
+    show("/");
+    expect(await screen.findByRole("heading", { name: "Understand your letters" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add your first letter" })).toHaveAttribute("href", "/add");
+    expect(document.body.textContent).not.toMatch(/nothing is due/i);
+  });
+
+  it("says when the reading model is missing", async () => {
+    overview.model_ready = false;
+    show("/");
+    expect(await screen.findByText(/reading model was not found/)).toBeInTheDocument();
+  });
+
+  it("shows a letter's date and sends the person's confirmation with the Helo header", async () => {
+    show("/letters/l1");
+    expect(await screen.findByText("By Thursday, 15 January 2099")).toBeInTheDocument();
+    expect(screen.getByText("(zahlen)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, it is right" }));
+    await waitFor(() => expect(sent.some((s) => s.url.endsWith("/answers"))).toBe(true));
+    const answer = sent.find((s) => s.url.endsWith("/answers"))!;
+    expect(answer).toMatchObject({ method: "PUT", body: { key: "pay:2099-01-15", date: "2099-01-15" }, helo: "1" });
+  });
+
+  it("chooses no arrival day beforehand (R33), and opens the letter already added", async () => {
+    const user = userEvent.setup();
+    show("/add");
+    await screen.findByRole("heading", { name: "Add a letter" });
+    const group = screen.getByRole("group", { name: "When the letter arrived" });
+    for (const button of group.querySelectorAll("button")) expect(button).toHaveAttribute("aria-pressed", "false");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File(["%PDF-1.4"], "letter.pdf", { type: "application/pdf" }));
+    await user.click(screen.getByRole("button", { name: "Explain this letter" }));
+    expect(await screen.findByText("You already added this letter. Here it is.")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe("/letters/l1"));
+  });
+
+  it("turns to the right for Arabic", async () => {
+    ME.user.language = "ar";
+    try {
+      show("/");
+      expect(await screen.findByRole("heading", { name: "افهم رسائلك" })).toBeInTheDocument();
+      expect(document.documentElement.dir).toBe("rtl");
+    } finally {
+      ME.user.language = "en";
+    }
+  });
+});

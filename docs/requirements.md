@@ -8,7 +8,7 @@ Refer to requirements by their number in commits and tests. Don't reuse numbers;
 
 - **R1** The user can photograph a document on a phone, upload a PDF or image, or forward an email with attachments.
 - **R2** Several photos can be combined into one document, in order.
-- **R3** The original file is kept unchanged.
+- **R3** The original file is kept unchanged. In the family app the database gives Helo no right to change it (since 18 December 2026).
 - **R4** If an image is too poor to read, Helo says so and asks for a new one.
 - **R5** Helo asks when the letter arrived, and for the envelope if it was formally served.
 
@@ -33,10 +33,10 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
 - **R13** The user confirms every critical deadline. (On the simple page since 17 December 2026, without reminders.) Until then it is shown as unconfirmed, but reminders are still sent.
 - **R14** If two dates are possible, the earlier one is used and the reason is shown.
-- **R15** Reminders are sent well before the deadline and again shortly before it, until the user marks it done.
+- **R15** Reminders come well before the deadline and again shortly before it, until the user marks it done. In the first version they are alarms in the family's calendar ([D49](decisions.md)); a deadline marked done leaves the calendar.
 - **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure.
 - **R36** Dates more than four months away stay reachable but do not stand among the next things to do. A card that is valid for years must not bury next month's bill.
-- **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently.
+- **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently. With calendar reminders: Helo shows when each calendar last fetched its dates, and warns on its overview if that was more than two days ago.
 
 ## Finding and asking
 
@@ -47,19 +47,19 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 ## Control
 
-- **R21** The user can correct any detail. Corrections are stored with the original value.
+- **R21** The user can correct any detail. Corrections are stored with the original value. In the family app every change is kept with the value before it, and that history cannot be changed (since 18 December 2026).
 - **R22** The user can export everything: original files plus data in an open format.
 - **R23** The user can delete a document or the whole household, including derived data. Backups expire within a stated time.
 - **R24** Access requires a login. Data of one household is never visible to another.
 
 ## Quality
 
-- **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026.
+- **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026. Choosing a model ([D58](decisions.md)) happens in the settings only, where models are named.
 - **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
 - **R25** The interface works in German, English and Arabic, including right-to-left layout.
 - **R26** It is usable on a phone browser.
 - **R27** Text has sufficient contrast and works with screen readers.
-- **R28** Processing happens in the background. The user can leave and come back.
+- **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).
 - **R29** Backup and restore has been tested, not only configured.
 
 ## Not in the first version

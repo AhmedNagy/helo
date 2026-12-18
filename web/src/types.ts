@@ -1,0 +1,149 @@
+// What the server sends. See helo/app/server.py.
+import type { Lang } from "./i18n";
+
+export interface Me {
+  household: string;
+  user: { name: string; language: Lang; explain_in: Lang[] };
+  model_ready: boolean | null;
+  versions: { pipeline: string; prompt: string };
+  actions: Record<string, string>;
+}
+
+export interface Job {
+  id: number;
+  document_id: string;
+  kind: "read" | "detail";
+  languages: Lang[];
+  state: "waiting" | "running";
+  step: string;
+  created_at: string;
+}
+
+export interface DateSummary {
+  key: string;
+  action: string;
+  date: string | null;
+  certain: boolean;
+  critical: boolean;
+  answer: string | null;
+}
+
+export interface Summary {
+  id: string;
+  number: number;
+  title: string;
+  language: Lang;
+  arrival_date: string | null;
+  served_date: string | null;
+  added_at: string;
+  done: boolean;
+  result: null | {
+    type: string | null;
+    error: string | null;
+    old: boolean;
+    reader: string;
+    sender: string | null;
+    warnings: number;
+    headline: string | null;
+    asks: string | null;
+    deadlines: DateSummary[];
+  };
+}
+
+export interface Overview {
+  documents: Summary[];
+  jobs: Job[];
+  model_ready: boolean | null;
+}
+
+/** A place in the letter: page number and boxes from 0 to 1 as [x, y, width, height]. */
+export interface Place {
+  page: number | null;
+  boxes: number[][];
+}
+
+export interface Fact extends Place {
+  id: number;
+  kind: string;
+  value: string | null;
+  detail: string;
+  source_text: string;
+  certain: boolean;
+  reasons: string[];
+}
+
+export interface Deadline {
+  key: string;
+  action: string;
+  date: string | null;
+  certain: boolean;
+  critical: boolean;
+  rule: string | null;
+  facts: number[];
+  steps: string[];
+  reasons: string[];
+  questions: string[];
+  possible: string[];
+}
+
+export interface Point extends Place {
+  kind: string;
+  text: string;
+  doubts: string[];
+}
+
+export interface Explanation {
+  summary?: string;
+  request?: string;
+  missing?: string;
+  problems?: string[];
+  important?: { points: Point[]; left_out: number[] };
+}
+
+export interface Question {
+  question: string;
+  state: string;
+  points: number[];
+  quotes: (Place & { source_text: string })[];
+}
+
+export interface Detail {
+  error?: string;
+  sections: { title: string; points: Point[] }[];
+  questions?: Question[];
+  missed: (Place & { text: string })[];
+  left_out: number[];
+}
+
+export interface Reading {
+  id: string;
+  error: string | null;
+  type?: string;
+  reader: { id: string; name: string };
+  facts: Fact[];
+  deadlines: Deadline[];
+  help_reasons: string[];
+  explanations: Record<string, Explanation>;
+  explained?: { left_out: number[] };
+  detailed: Record<string, Detail>;
+  old: boolean;
+  usual: boolean;
+  also_found: { action: string; date: string }[];
+}
+
+export interface Letter {
+  id: string;
+  number: number;
+  title: string;
+  language: Lang;
+  arrival_date: string | null;
+  served_date: string | null;
+  added_at: string;
+  done: boolean;
+  invented: boolean;
+  pages: { number: number; width: number; height: number; text_from: string }[];
+  answers: Record<string, string>;
+  files: { position: number; kind: string; name: string; size: number }[];
+  jobs: Job[];
+  reading: Reading | null;
+}

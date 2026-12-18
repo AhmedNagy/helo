@@ -7,6 +7,8 @@ dependencies = [
   "fastapi>=0.115",
   "httpx>=0.27",
   "pillow>=11",
+  "psycopg-pool>=3.2",
+  "psycopg[binary]>=3.2",
   "pypdfium2>=4.30",
   "python-multipart>=0.0.18",
   "pyyaml>=6.0",
@@ -15,6 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
+helo = "helo.app.cli:main"
 helo-eval = "evaluation.cli:main"
 
 [dependency-groups]

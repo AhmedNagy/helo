@@ -44,7 +44,7 @@ The documents are part of the product. Update them in the same commit as the cha
 | A question is answered, or a new one appears | `docs/open-questions.md` |
 | Behaviour is added, changed or dropped | `docs/requirements.md` |
 | A phase starts, ends or moves | `docs/roadmap.md` and the status line in `README.md` |
-| A component, interface or data structure changes | `docs/architecture.md` |
+| A component, interface or data structure changes | `docs/architecture.md`, and a new migration for a table |
 | A test run finishes | the results table in `docs/evaluation.md`, totals only |
 
 Keep one fact in one place and link to it. Mark guesses as guesses. Write in plain English, and keep the German term next to any legal concept.
@@ -59,7 +59,16 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Read the invented samples, then score them | `uv run helo-eval read --demo`, then `uv run helo-eval score --demo` |
 | List usable models | `uv run helo-eval readers` |
 | Rebuild the invented samples | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
+| Set up the family app's database | `uv run helo setup` (needs Postgres.app) |
+| Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
+| Run the family app with the Demo household | `uv run helo serve --household Demo` after `npm run build` in `web/` |
+| Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173 |
+| Test the interface | `npm test` and `npm run check` in `web/` |
 
-**AI tools must always pass `--demo`.** Without it, the commands open the owner's private folder (rule 3).
+**AI tools must always pass `--demo`**, and use the Demo household of the family app. Without it, the commands open the owner's private folder or the household with real letters (rule 3).
+
+The tests in `tests/test_database.py`, `test_app.py` and `test_importer.py` create a throwaway database in the local PostgreSQL and remove it afterwards. Without PostgreSQL they are skipped.
+
+To change a table, add a new file in `helo/db/migrations/`. Never edit one that was applied: Helo refuses to run when it notices.
 
 After changing a check, rule or prompt, raise `PIPELINE_VERSION` in `helo/reading/pipeline.py` if results can differ, then read and score the samples again.

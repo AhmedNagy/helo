@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: proposed for Phase 2.** The structure follows from accepted decisions; the specific tools are suggestions to confirm. [What exists today](#what-exists-today) is the smaller Phase 1 version.
+**Status: being built in Phase 2.** The structure follows from accepted decisions. [The family app today](#the-family-app-today) describes what is built of it so far; [what exists today](#what-exists-today) describes the Phase 1 workbench, which stays the test tool.
 
 ## What shapes it
 
@@ -64,10 +64,94 @@ Every record except the household itself carries a household identifier. The dat
 | Area | Proposal | Reason |
 |---|---|---|
 | Language | Python for extraction, API and worker | Strongest support for document and AI work |
-| Database | PostgreSQL, also used as job queue | One system to run; can enforce household separation by row |
-| Interface | Web app installable on the phone; framework open | One interface for all tiers |
-| Models | Any server with an OpenAI-compatible interface | Local and hosted models become a setting |
+| Database | PostgreSQL, also used as job queue. **Decided** ([D47](decisions.md)). Plain SQL and psycopg, no ORM ([D51](decisions.md)) | One system to run; can enforce household separation by row |
+| Interface | Web app installable on the phone, in TypeScript with React and Vite. **Decided** ([D53](decisions.md)) | One interface for all tiers; React Native later for native apps |
+| Models | Any server with an OpenAI-compatible interface, chosen by task and language ([D57](decisions.md)) | Local and hosted models become a setting |
 | Packaging | Containers, except the model server on a Mac | Same setup everywhere |
+
+## The family app today
+
+Built from 18 December 2026, the first step of [Phase 2](roadmap.md#phase-2-first-version). It runs beside the workbench and shares its reading pipeline. The login and encryption step comes next: until then the app answers this computer only ([D56](decisions.md)).
+
+```mermaid
+flowchart TB
+  B["Browser on the Mac<br/>the React app, web/"]
+
+  subgraph mac["One Mac, works offline"]
+    S["App server<br/>helo serve, port 8400<br/>helo/app/server.py"]
+    W["Worker<br/>one letter at a time<br/>helo/app/worker.py"]
+    P["Reading pipeline<br/>helo/reading, unchanged"]
+    C[("Cache on disk<br/>page pictures, copies of originals<br/>~/Library/Application Support/Helo")]
+    subgraph pg["PostgreSQL in Postgres.app"]
+      T[("Households, letters, original files,<br/>readings, facts, deadlines,<br/>answers, changes, jobs, access log")]
+    end
+  end
+
+  B -->|"/api, with the X-Helo header"| S
+  S -->|"as helo_app, one household<br/>per transaction"| T
+  W -->|"claim_job(), then that<br/>household only"| T
+  W --> P
+  S & W <--> C
+  T -.->|"NOTIFY: a new job"| W
+
+  classDef code fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef apart fill:#f1f5f9,stroke:#64748b,color:#0f172a
+  class S,W,P,B code
+  class C,T apart
+```
+
+| Part | Where | Job |
+|---|---|---|
+| Database | `helo/db/`, `helo/db/migrations/0001_foundation.sql` | Tables, household separation, the two functions that look across households, migrations |
+| Data access | `helo/app/store.py`, `queue.py` | Adding, changing and deleting letters, answers, readings, the queue. Every function takes a connection that belongs to one household |
+| Worker | `helo/app/worker.py` | Takes the oldest waiting job, runs the same `read_document` as the workbench, keeps the result. Only one runs, decided by a lock in PostgreSQL ([D55](decisions.md)) |
+| Server | `helo/app/server.py` | The API under `/api`, and the built app from `web/dist` |
+| Cache | `helo/app/cache.py` | Copies of originals and page pictures on disk, for the programs that need files. Made again from the database when missing ([D52](decisions.md)) |
+| Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
+| Interface | `web/` | React screens: overview, adding a letter, one letter with its pages, settings. Words in German, English and Arabic, right to left for Arabic |
+| Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `status` |
+
+### How households are kept apart
+
+Rule 9 is kept by the database, so that a bug in Helo cannot show one family's letters to another ([D54](decisions.md)).
+
+- **Two roles.** `helo_owner` owns the tables and cannot log in. Helo connects as `helo_app`, which is no superuser and may not bypass row security. Helo refuses to start with a role that could.
+- **One household per transaction.** `Database.household(id)` opens a transaction and names the household in it. Every table has a policy that shows and accepts only rows of that household. Without a household, a connection sees nothing.
+- **Links stay inside.** A letter's files, readings, answers and jobs point to it with the household repeated in the key, so no record can point into another household.
+- **Looking across households.** Only two functions do: `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped.
+- **What must not change, cannot.** Helo has no right to change original files or readings (R3, rule 6), or to change or delete the history of changes and the access log (R21).
+- **Same letter in two households** is no duplicate. Neither household may learn that the other has it.
+
+Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
+
+### Choosing models by language
+
+[D57](decisions.md) lets Helo use a different model for each task and language. Not built yet; these are the limits it has to respect:
+
+- **The language is known before a model is needed.** The person names it when adding a letter, and code detects it after the pages are read. Letters in two languages, such as a German notice with an Arabic translation, go to the model for the language of the binding text, German.
+- **Only one large model fits in memory.** Loading another takes about a minute. The worker should take the letters for the model already loaded first, and switch only when none are left.
+- **Every reading keeps the model that made it**, as now, so results stay comparable and a letter can be read again when a better model arrives.
+- **A switch needs proof.** The comparison in the workbench already scores German, English and Arabic apart. A model takes over a language only when it scores better there, on the same letters.
+- **Search by meaning needs one shared space.** Vectors from different embedding models cannot be compared. A family will ask in English or Arabic about German letters, so one multilingual embedding model must cover every letter. A model that is better for one language can be added as a second index for that language, and the results of both merged. Each vector records the model that made it; changing the model means computing the vectors again, which runs locally.
+- **Rule 4 and rule 11 hold for every model.** Whatever model reads, code calculates deadlines, and each model must run offline.
+
+### Main tables
+
+| Table | Holds |
+|---|---|
+| `households`, `people`, `users` | Who. A person can have letters without signing in. Login comes in the next step |
+| `documents`, `document_files` | A letter, numbered within its household, and its original files in order, unchanged |
+| `readings`, `facts`, `deadlines` | Each reading in full, with its facts and deadlines also as rows for lists and the calendar |
+| `detailed_explanations`, `pages` | Written on request; page text for search |
+| `answers`, `changes` | Dates a person confirmed or corrected, and every change with the value before it |
+| `jobs` | Waiting and running work. Survives a restart; a job that stopped Helo three times fails |
+| `access_log` | Who opened, downloaded, changed or deleted which letter, and when. Never what it says |
+
+### Not yet
+
+- **Login and encryption**: the next step. Until then `helo serve` listens on this computer only.
+- **Calendar reminders, search, export, backup**: later steps of Phase 2.
+- **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 
 ## What exists today
 
@@ -255,7 +339,7 @@ sequenceDiagram
 - **Stopping is safe.** Ctrl+C ends a running model at once. An interrupted letter keeps its earlier result and is not recorded as failed.
 - **The workbench answers this computer only**, unless it is started with `--network`. Then it also listens on the computer's home network address, and every other device must type an access code that is new at each start (`evaluation/workbench/access.py`). Five wrong codes in a minute block further tries. The connection is not encrypted, so this is for a trusted home network, not for guest or public Wi-Fi. Requests from other websites are always refused.
 - **Writing the correct answers uses code only** (`evaluation/labelling.py`). The workbench offers the lines of the page, with the dates and amounts code finds in them, and plain counting of days. A model never sees a letter before its answers are written, so they stay independent ([how](evaluation.md#writing-them-quickly)).
-- **Not yet:** households (Phase 1 has one user and no database) and a log of who opened what.
+- **Not in the workbench:** households and a log of who opened what. They exist in [the family app](#the-family-app-today).
 
 ## Development machines
 
@@ -277,7 +361,7 @@ Models to try first, checked December 2026:
 | Qwen3-VL 4B | about 3.3 GB | PC |
 | Mistral OCR (EU provider) | hosted, about $4 per 1,000 pages | Invented or redacted documents only |
 
-Check each model's licence before distributing it with Helo. The same goes for the programs that run them: Unsloth's is AGPL and stays a test tool for now ([Q16](open-questions.md)).
+Helo ships no model: each household installs and chooses its own ([D58](decisions.md)), so licences are not checked for now. The program that runs a model is a separate question if Helo ever ships one: Unsloth's is AGPL ([Q16](open-questions.md)).
 
 ## Security basics
 

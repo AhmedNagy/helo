@@ -1,0 +1,269 @@
+"""The family app's server: the API under /api, and the built interface from web/dist.
+
+Until the login step (D50, R24) it answers this computer only and acts for one household and one person, named when it
+starts. Every request still goes through `Database.household()`, so the login step changes who is asking, not how data
+is reached.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from helo.db import Database
+from helo.reading.extract import ACTIONS, PROMPT_VERSION
+from helo.reading.models import Reader, usual_reader
+from helo.reading.pages import load_pages
+from helo.reading.pipeline import PIPELINE_VERSION
+
+from . import queue, store
+from .cache import Cache
+from .worker import Worker, installed_readers
+
+WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
+MAX_REQUEST = 220 * 1024 * 1024  # a few large files at once
+log = logging.getLogger("helo.server")
+
+
+@dataclass(frozen=True)
+class Person:
+    """Who is asking. Until the login step: the household's first user, on this computer only."""
+
+    household: UUID
+    user: UUID
+    name: str
+    household_name: str
+
+
+@dataclass
+class ModelCheck:
+    """Whether Helo's usual model is installed. Looking takes a moment, so the answer is kept for a minute."""
+
+    readers: Callable[[], list[Reader]]
+    _ready: bool | None = None
+    _at: float = 0.0
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def ready(self) -> bool | None:
+        if time.monotonic() - self._at > 60 and self._lock.acquire(blocking=False):
+            threading.Thread(target=self._look, daemon=True).start()
+        return self._ready
+
+    def _look(self) -> None:
+        try:
+            self._ready = any(r.id == usual_reader() for r in self.readers())
+        finally:
+            self._at = time.monotonic()
+            self._lock.release()
+
+
+def create_app(db: Database, cache: Cache, person: Person, *, port: int, work: bool = True,
+               readers: Callable[[], list[Reader]] = installed_readers, web: Path = WEB) -> FastAPI:
+    stop = threading.Event()
+
+    @asynccontextmanager
+    async def lifespan(_):
+        if work:
+            threading.Thread(target=Worker(db, cache, readers).run, args=(stop,), daemon=True, name="helo-worker").start()
+        yield
+        stop.set()
+
+    app = FastAPI(title="Helo", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    model = ModelCheck(readers)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        # Other websites open in the same browser must not reach these letters.
+        if request.headers.get("host") not in hosts:
+            return JSONResponse({"detail": "Unknown address."}, 403)
+        if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
+            return JSONResponse({"detail": "Not sent by Helo."}, 403)
+        if int(request.headers.get("content-length") or 0) > MAX_REQUEST:
+            return JSONResponse({"detail": "These files are too large together. Add them in several letters."}, 413)
+        response = await call_next(request)
+        response.headers.update({
+            "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; "
+                                       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin",
+            "Cross-Origin-Opener-Policy": "same-origin"})
+        if request.url.path.startswith("/api/") or not request.url.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(store.Refused)
+    async def refused(_, error: store.Refused):
+        body = {"detail": str(error)}
+        if isinstance(error, store.Duplicate):
+            body["id"] = str(error.id)
+        return JSONResponse(body, error.status)
+
+    def client(request: Request) -> str:
+        return request.client.host if request.client else ""
+
+    # --- Who is asking -------------------------------------------------------------------------------------------
+
+    @app.get("/api/me")
+    def me():
+        with db.household(person.household) as conn:
+            user = conn.execute("SELECT name, language, explain_in FROM users WHERE id = %s", [person.user]).fetchone()
+        return {"household": person.household_name, "user": user, "model_ready": model.ready(),
+                "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION}, "actions": ACTIONS}
+
+    @app.patch("/api/me")
+    async def change_me(request: Request):
+        body = await request.json()
+        change = {}
+        if "language" in body:
+            if body["language"] not in store.LANGUAGES:
+                raise store.Refused("Choose German, English or Arabic.")
+            change["language"] = body["language"]
+        if "explain_in" in body:
+            wanted = body["explain_in"]
+            if not isinstance(wanted, list) or not wanted or any(l not in store.LANGUAGES for l in wanted):
+                raise store.Refused("Choose at least one language for the explanation.")
+            change["explain_in"] = [l for l in store.LANGUAGES if l in wanted]
+        with db.household(person.household) as conn:
+            for k, v in change.items():
+                conn.execute(f"UPDATE users SET {k} = %s WHERE id = %s", [v, person.user])  # k is language or explain_in
+        return {"ok": True}
+
+    # --- Letters ---------------------------------------------------------------------------------------------------
+
+    @app.get("/api/documents")
+    def overview():
+        with db.household(person.household) as conn:
+            documents = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
+            jobs = queue.active(conn)
+        return {"documents": documents, "jobs": jobs, "model_ready": model.ready()}
+
+    @app.post("/api/documents")
+    async def add(request: Request, files: list[UploadFile] = File(...), language: str = Form(...), title: str = Form(""),
+                  arrival_date: str = Form(""), served_date: str = Form("")):
+        uploads = [store.Upload(await f.read(), f.filename or "") for f in files]
+        with db.household(person.household) as conn:
+            row = store.add_document(conn, uploads, language=language, title=title, arrival_date=arrival_date or None,
+                                     served_date=served_date or None, user=person.user)
+            explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
+            queue.add(conn, row["id"], "read", usual_reader(), explain_in, person.user)
+        return row
+
+    @app.get("/api/documents/{id}")
+    def one(id: str, request: Request):
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            shown = store.shown_reading(conn, d["id"], usual_reader())
+            out = d | {"pages": store.pages(conn, d["id"]), "answers": store.answers_by_document(conn, d["id"]).get(d["id"], {}),
+                       "files": store.files(conn, d["id"], content=False),
+                       "jobs": [j for j in queue.active(conn) if j["document_id"] == d["id"]], "reading": None}
+            if shown:
+                result = shown["result"]
+                out["reading"] = result | {"id": shown["id"], "detailed": shown["detailed"],
+                                           "old": (shown["pipeline"], shown["prompt"]) != (PIPELINE_VERSION, PROMPT_VERSION),
+                                           "usual": shown["reader"] == usual_reader(),
+                                           "also_found": [] if shown["error"] else store.also_found(conn, d["id"], shown)}
+                for x in out["reading"].get("deadlines", []):
+                    x["key"] = store.deadline_key(x)
+            store.log(conn, "document.open", user=person.user, document=d["id"], client=client(request), once_in="5 minutes")
+        return out
+
+    @app.patch("/api/documents/{id}")
+    async def change(id: str, request: Request):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            changed = store.change_document(conn, d["id"], body, person.user)
+            again = bool(changed & {"arrival_date", "served_date"}) and bool(conn.execute(
+                "SELECT 1 FROM readings WHERE document_id = %s LIMIT 1", [d["id"]]).fetchone())
+            if again:  # the deadlines count from these dates
+                explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
+                queue.add(conn, d["id"], "read", usual_reader(), explain_in, person.user)
+        return {"changed": sorted(changed), "reading_again": again}
+
+    @app.put("/api/documents/{id}/answers")
+    async def answer(id: str, request: Request):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            store.answer(conn, id, str(body.get("key") or ""), body.get("date"), person.user)
+        return {"ok": True}
+
+    @app.post("/api/documents/{id}/read")
+    async def read_again(id: str):
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
+            queued = queue.add(conn, d["id"], "read", usual_reader(), explain_in, person.user)
+        return {"queued": queued is not None}
+
+    @app.post("/api/documents/{id}/detail")
+    async def detail(id: str, request: Request):
+        body = await request.json()
+        language = body.get("language")
+        if language not in store.LANGUAGES:
+            raise store.Refused("Choose the language of the explanation.")
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            if not store.newest_reading(conn, d["id"], usual_reader()):
+                raise store.Refused("Let Helo read this letter first.")
+            queued = queue.add(conn, d["id"], "detail", usual_reader(), [language], person.user)
+        return {"queued": queued is not None}
+
+    @app.delete("/api/documents/{id}")
+    def delete(id: str):
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            store.delete_document(conn, d["id"], person.user)
+        cache.forget(person.household, d["id"])
+        return {"ok": True}
+
+    @app.get("/api/documents/{id}/pages/{number}")
+    def page(id: str, number: int, request: Request):
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            files = store.files(conn, d["id"])
+        folder = cache.pages(person.household, d["id"])
+        if not (folder / f"page-{number}.jpg").exists():
+            # Made again from the originals, for example after a restore or when a letter was not read yet.
+            load_pages(cache.originals(person.household, d["id"], files), folder)
+        path = folder / f"page-{number}.jpg"
+        if number < 1 or not path.exists():
+            raise HTTPException(404, "This page does not exist.")
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.get("/api/documents/{id}/files/{position}")
+    def original(id: str, position: int, request: Request):
+        with db.household(person.household) as conn:
+            d = store.document(conn, id)
+            found = next((f for f in store.files(conn, d["id"]) if f["position"] == position), None)
+            if not found:
+                raise HTTPException(404, "This file does not exist.")
+            store.log(conn, "document.download", user=person.user, document=d["id"], client=client(request))
+        types = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png", ".heic": "image/heic", ".tif": "image/tiff"}
+        name = f"letter-{d['number']}-{position}{found['kind']}"
+        return Response(bytes(found["content"]), media_type=types[found["kind"]], headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    def unknown(rest: str):
+        raise HTTPException(404, "Unknown address.")
+
+    # --- The interface ----------------------------------------------------------------------------------------------
+
+    @app.get("/{rest:path}")
+    def interface(rest: str):
+        if not (web / "index.html").exists():
+            return Response("The app is not built yet. Run `npm run build` in the web folder.", 503, media_type="text/plain")
+        asset = (web / rest).resolve()
+        if rest and asset.is_file() and web.resolve() in asset.parents:
+            return FileResponse(asset)
+        return FileResponse(web / "index.html")  # the app's own addresses, such as /letters/12
+
+    return app

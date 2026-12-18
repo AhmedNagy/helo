@@ -1,0 +1,329 @@
+"""Documents of one household, in PostgreSQL.
+
+Every function takes a connection from `Database.household()`, so it can only see and change that household (rule 9).
+Messages of `Refused` are shown to the person as they are.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg import errors
+from psycopg.types.json import Jsonb
+
+from helo.reading.pages import Page, file_kind
+
+LANGUAGES = ("de", "en", "ar")
+MAX_FILE = 40 * 1024 * 1024
+MAX_FILES = 30  # photos of one letter
+KEY = re.compile(r"[a-z]{2,12}:(?:\d{4}-\d{2}-\d{2})?")  # a deadline as Helo read it: action:date
+_TITLE = 120
+
+
+class Refused(ValueError):
+    """Something the person can fix. The message is shown as it is."""
+
+    status = 400
+
+
+class NotFound(Refused):
+    status = 404
+
+    def __init__(self, message: str = "This letter does not exist, or it was deleted."):
+        super().__init__(message)
+
+
+class Duplicate(Refused):
+    status = 409
+
+    def __init__(self, number: int, id: UUID):
+        super().__init__(f"You already added this letter, as number {number}.")
+        self.number, self.id = number, id
+
+
+@dataclass(frozen=True)
+class Upload:
+    content: bytes
+    name: str = ""
+
+
+def fingerprint(contents: list[bytes]) -> str:
+    """Of the files together and in order. The same formula as the workbench, so letters moved over are recognised."""
+    return hashlib.sha256(b"".join(hashlib.sha256(c).digest() for c in contents)).hexdigest()
+
+
+def _day(value: Any, name: str, *, past: bool = True) -> date | None:
+    if value in (None, ""):
+        return None
+    try:
+        day = value if isinstance(value, date) else date.fromisoformat(str(value))
+    except ValueError:
+        raise Refused(f"{name} is not a valid date.") from None
+    if past and day > date.today():
+        raise Refused(f"{name} cannot be in the future.")
+    return day
+
+
+def _uuid(value: Any) -> UUID:
+    try:
+        return value if isinstance(value, UUID) else UUID(str(value))
+    except ValueError:
+        raise NotFound() from None
+
+
+# --- Adding and changing -------------------------------------------------------------------------------------------
+
+def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: str, title: str = "", arrival_date=None,
+                 served_date=None, user: UUID | None = None, invented: bool = False, redacted: bool = False) -> dict:
+    """Keeps the files unchanged (R3), in order (R2). The same letter twice is refused with its number."""
+    if not uploads:
+        raise Refused("Choose at least one photo or file.")
+    if len(uploads) > MAX_FILES:
+        raise Refused(f"A letter can have at most {MAX_FILES} pages or files.")
+    kinds = [file_kind(u.content[:16]) for u in uploads]
+    if None in kinds:
+        raise Refused("Only PDF, JPEG, PNG, HEIC and TIFF files can be added.")
+    if any(len(u.content) > MAX_FILE for u in uploads):
+        raise Refused("A file is larger than 40 MB.")
+    if language not in LANGUAGES:
+        raise Refused("Choose the language of the letter.")
+    arrived, served = _day(arrival_date, "The arrival date"), _day(served_date, "The date on the envelope")
+    print_ = fingerprint([u.content for u in uploads])
+    try:
+        with conn.transaction():
+            row = conn.execute(
+                """INSERT INTO documents (title, language, arrival_date, served_date, added_by, fingerprint, invented, redacted)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, number""",
+                [str(title or "").strip()[:_TITLE], language, arrived, served, user, print_, invented, redacted]).fetchone()
+    except errors.UniqueViolation:
+        twin = conn.execute("SELECT id, number FROM documents WHERE fingerprint = %s", [print_]).fetchone()
+        raise Duplicate(twin["number"], twin["id"]) from None
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO document_files (document_id, position, kind, name, size, sha256, content) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            [(row["id"], i, kind, u.name[:255], len(u.content), hashlib.sha256(u.content).hexdigest(), u.content)
+             for i, (u, kind) in enumerate(zip(uploads, kinds), 1)])
+    log(conn, "document.add", user=user, document=row["id"])
+    return row
+
+
+_FIELDS = {"title", "arrival_date", "served_date", "done"}
+
+
+def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user: UUID | None = None) -> set[str]:
+    """Stores each change with the value before it (R21). Returns the fields that really changed."""
+    id = _uuid(id)
+    if unknown := set(change) - _FIELDS:
+        raise Refused(f"Cannot change {', '.join(sorted(unknown))}.")
+    now = conn.execute("SELECT title, arrival_date, served_date, done_at IS NOT NULL AS done FROM documents WHERE id = %s FOR UPDATE", [id]).fetchone()
+    if not now:
+        raise NotFound()
+    new = {}
+    if "title" in change:
+        new["title"] = str(change["title"] or "").strip()[:_TITLE]
+    if "arrival_date" in change:
+        new["arrival_date"] = _day(change["arrival_date"], "The arrival date")
+    if "served_date" in change:
+        new["served_date"] = _day(change["served_date"], "The date on the envelope")
+    if "done" in change:
+        if not isinstance(change["done"], bool):
+            raise Refused("Say whether you are done with this letter.")
+        new["done"] = change["done"]
+    changed = {k for k, v in new.items() if v != now[k]}
+    for k in sorted(changed):
+        conn.execute("INSERT INTO changes (document_id, field, old_value, new_value, user_id) VALUES (%s, %s, %s, %s, %s)",
+                     [id, k, _text(now[k]), _text(new[k]), user])
+        if k == "done":
+            conn.execute("UPDATE documents SET done_at = CASE WHEN %s THEN now() END WHERE id = %s", [new[k], id])
+        else:
+            conn.execute(f"UPDATE documents SET {k} = %s WHERE id = %s", [new[k], id])  # k is one of _FIELDS
+    if changed:
+        log(conn, "document.change", user=user, document=id)
+    return changed
+
+
+def _text(value) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat() if isinstance(value, date) else str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def answer(conn: psycopg.Connection, id: UUID | str, key: str, day, user: UUID | None = None) -> None:
+    """The date that counts for one deadline, as the person says (R13). None takes the answer back."""
+    id = _uuid(id)
+    if not KEY.fullmatch(key or "") or not conn.execute("SELECT 1 FROM deadlines WHERE document_id = %s AND key = %s LIMIT 1", [id, key]).fetchone():
+        raise Refused("Helo did not show this date for this letter.")
+    new = _day(day, "The date", past=False)
+    before = conn.execute("SELECT date FROM answers WHERE document_id = %s AND key = %s FOR UPDATE", [id, key]).fetchone()
+    old = before["date"] if before else None
+    if old == new:
+        return
+    if new:
+        conn.execute("""INSERT INTO answers (document_id, key, date, user_id) VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (document_id, key) DO UPDATE SET date = excluded.date, user_id = excluded.user_id, at = now()""",
+                     [id, key, new, user])
+    else:
+        conn.execute("DELETE FROM answers WHERE document_id = %s AND key = %s", [id, key])
+    conn.execute("INSERT INTO changes (document_id, field, key, old_value, new_value, user_id) VALUES (%s, 'answer', %s, %s, %s, %s)",
+                 [id, key, _text(old), _text(new), user])
+    log(conn, "document.answer", user=user, document=id)
+
+
+def delete_document(conn: psycopg.Connection, id: UUID | str, user: UUID | None = None) -> None:
+    """The originals and everything derived from them (R23). The access log keeps that it happened."""
+    id = _uuid(id)
+    if not conn.execute("DELETE FROM documents WHERE id = %s RETURNING id", [id]).fetchone():
+        raise NotFound()
+    log(conn, "document.delete", user=user, document=id)
+
+
+def log(conn: psycopg.Connection, action: str, *, user: UUID | None = None, document: UUID | None = None, client: str | None = None,
+        once_in: str | None = None) -> None:
+    """Who did what to which document. Never what it says. With `once_in`, such as '5 minutes', the same person opening the
+    same letter again within that time is not written again: a page refreshes itself while Helo reads."""
+    if once_in and conn.execute(
+            """SELECT 1 FROM access_log WHERE action = %s AND user_id IS NOT DISTINCT FROM %s AND document_id IS NOT DISTINCT FROM %s
+                AND at > now() - %s::interval LIMIT 1""", [action, user, document, once_in]).fetchone():
+        return
+    conn.execute("INSERT INTO access_log (action, user_id, document_id, client) VALUES (%s, %s, %s, %s)", [action, user, document, client])
+
+
+# --- Reading results -----------------------------------------------------------------------------------------------
+
+def save_reading(conn: psycopg.Connection, document: UUID, result: dict, pages: list[Page] | None) -> UUID:
+    """Keeps the whole result, and its facts and deadlines as rows. Pages are kept for search when they could be read."""
+    reader = result["reader"]
+    row = conn.execute(
+        """INSERT INTO readings (document_id, reader, reader_name, reader_version, local, pipeline, prompt, read_at, seconds,
+                                 arrival_date, served_date, error, result)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        [document, reader["id"], reader["name"], reader["version"], reader["local"], result["pipeline"], result["prompt"],
+         datetime.fromisoformat(result["read_at"]), result.get("seconds"), result.get("arrival_date"), result.get("served_date"),
+         result["error"], Jsonb(result)]).fetchone()
+    with conn.cursor() as cur:
+        cur.executemany(
+            """INSERT INTO facts (reading_id, document_id, number, kind, value, detail, page, source_text, certain, found_by)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            [(row["id"], document, f["id"], f["kind"], None if f.get("value") is None else str(f["value"]), f.get("detail") or "",
+              f.get("page"), f.get("source_text") or "", bool(f.get("certain")), f.get("found_by") or "model") for f in result.get("facts", [])])
+        cur.executemany(
+            """INSERT INTO deadlines (reading_id, document_id, number, key, action, date, certain, critical, rule)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            [(row["id"], document, i, deadline_key(d), d["action"], d.get("date"), bool(d.get("certain")), bool(d.get("critical")), d.get("rule"))
+             for i, d in enumerate(result.get("deadlines", []))])
+        if pages:
+            cur.execute("DELETE FROM pages WHERE document_id = %s", [document])
+            cur.executemany("INSERT INTO pages (document_id, number, width, height, text_from, text) VALUES (%s, %s, %s, %s, %s, %s)",
+                            [(document, p.number, p.width, p.height, p.text_from, p.text) for p in pages])
+    log(conn, "document.read", document=document)
+    return row["id"]
+
+
+def deadline_key(deadline: dict) -> str:
+    return f"{deadline['action']}:{deadline.get('date') or ''}"
+
+
+def save_detail(conn: psycopg.Connection, reading: UUID, language: str, detail: dict) -> None:
+    conn.execute("""INSERT INTO detailed_explanations (reading_id, language, detail) VALUES (%s, %s, %s)
+                    ON CONFLICT (reading_id, language) DO UPDATE SET detail = excluded.detail, written_at = now()""",
+                 [reading, language, Jsonb(detail)])
+
+
+_SHOWN = """SELECT * FROM readings r WHERE r.document_id = d.id
+            ORDER BY (r.reader = %(usual)s AND r.error IS NULL) DESC, (r.error IS NULL) DESC, r.read_at DESC LIMIT 1"""
+
+
+def shown_reading(conn: psycopg.Connection, id: UUID, usual: str) -> dict | None:
+    """The reading a person sees: the newest of Helo's usual model that worked, else the newest that worked, else the newest."""
+    row = conn.execute(f"SELECT r.* FROM documents d, LATERAL ({_SHOWN}) r WHERE d.id = %(id)s", {"id": id, "usual": usual}).fetchone()
+    if not row:
+        return None
+    detailed = conn.execute("SELECT language, detail FROM detailed_explanations WHERE reading_id = %s", [row["id"]]).fetchall()
+    return row | {"detailed": {d["language"]: d["detail"] for d in detailed}}
+
+
+def newest_reading(conn: psycopg.Connection, id: UUID, reader: str) -> dict | None:
+    """The newest reading by one model that worked: the detailed explanation builds on it."""
+    return conn.execute("SELECT * FROM readings WHERE document_id = %s AND reader = %s AND error IS NULL ORDER BY read_at DESC LIMIT 1",
+                        [id, reader]).fetchone()
+
+
+# --- Lists ----------------------------------------------------------------------------------------------------------
+
+def documents(conn: psycopg.Connection, usual: str, current: tuple[str, str]) -> list[dict]:
+    """Every document of the household with what the overview needs, from the reading a person sees."""
+    rows = conn.execute(f"""
+        SELECT d.id, d.number, d.title, d.language, d.arrival_date, d.served_date, d.added_at, d.done_at IS NOT NULL AS done,
+               r.id AS reading, r.error, r.reader, r.result->>'type' AS type, (r.pipeline, r.prompt) <> (%(pipeline)s, %(prompt)s) AS old,
+               (SELECT value FROM facts f WHERE f.reading_id = r.id AND f.kind = 'sender' ORDER BY number LIMIT 1) AS sender,
+               (SELECT count(*) FROM facts f WHERE f.reading_id = r.id AND f.kind = 'warning')::int AS warnings,
+               EXISTS (SELECT 1 FROM facts f WHERE f.reading_id = r.id AND f.kind = 'request' AND f.page IS NOT NULL) AS asked,
+               (SELECT e.value->'important'->'points' FROM jsonb_each(r.result->'explanations') e
+                 WHERE e.value ? 'important' ORDER BY e.key = 'en' DESC, e.key LIMIT 1) AS points
+          FROM documents d LEFT JOIN LATERAL ({_SHOWN}) r ON true
+         ORDER BY d.number""", {"usual": usual, "pipeline": current[0], "prompt": current[1]}).fetchall()
+    readings = [r["reading"] for r in rows if r["reading"]]
+    deadlines: dict[UUID, list[dict]] = {}
+    for x in conn.execute("""SELECT reading_id, key, action, date, certain, critical FROM deadlines
+                              WHERE reading_id = ANY(%s) ORDER BY reading_id, number""", [readings]).fetchall():
+        deadlines.setdefault(x.pop("reading_id"), []).append(x)
+    answers = answers_by_document(conn)
+    out = []
+    for r in rows:
+        points = r.pop("points") or []
+        result = None
+        if r["reading"]:
+            result = {"type": r.pop("type"), "error": r.pop("error"), "old": r.pop("old"), "reader": r.pop("reader"),
+                      "sender": r.pop("sender"), "warnings": r.pop("warnings"),
+                      "headline": points[0]["text"] if points else None,
+                      "asks": next((p["text"] for p in points if p.get("kind") == "do"), None) if r["asked"] else None,
+                      "deadlines": [x | {"answer": answers.get(r["id"], {}).get(x["key"])} for x in deadlines.get(r["reading"], [])]}
+        out.append({k: r[k] for k in ("id", "number", "title", "language", "arrival_date", "served_date", "added_at", "done")} | {"result": result})
+    return out
+
+
+def answers_by_document(conn: psycopg.Connection, id: UUID | None = None) -> dict[UUID, dict[str, date]]:
+    rows = conn.execute("SELECT document_id, key, date FROM answers" + (" WHERE document_id = %s" if id else ""), [id] if id else []).fetchall()
+    out: dict[UUID, dict[str, date]] = {}
+    for r in rows:
+        out.setdefault(r["document_id"], {})[r["key"]] = r["date"]
+    return out
+
+
+def document(conn: psycopg.Connection, id: UUID | str) -> dict:
+    row = conn.execute("""SELECT id, number, title, language, arrival_date, served_date, added_at, done_at IS NOT NULL AS done, invented, redacted,
+                                 (SELECT count(*) FROM document_files f WHERE f.document_id = d.id)::int AS files
+                            FROM documents d WHERE id = %s""", [_uuid(id)]).fetchone()
+    if not row:
+        raise NotFound()
+    return row
+
+
+def pages(conn: psycopg.Connection, id: UUID) -> list[dict]:
+    return conn.execute("SELECT number, width, height, text_from FROM pages WHERE document_id = %s ORDER BY number", [id]).fetchall()
+
+
+def files(conn: psycopg.Connection, id: UUID, *, content: bool = True) -> list[dict]:
+    return conn.execute(f"SELECT position, kind, name, size, sha256{', content' if content else ''} FROM document_files "
+                        "WHERE document_id = %s ORDER BY position", [id]).fetchall()
+
+
+def also_found(conn: psycopg.Connection, id: UUID, shown: dict) -> list[dict]:
+    """Dates another model found in this letter that the shown reading lacks. Two readings that differ are never settled silently."""
+    return conn.execute("""
+        SELECT DISTINCT x.action, x.date FROM (
+            SELECT DISTINCT ON (reader) id FROM readings
+             WHERE document_id = %(id)s AND reader <> %(reader)s AND error IS NULL AND pipeline = %(pipeline)s
+               AND arrival_date IS NOT DISTINCT FROM %(arrival)s AND served_date IS NOT DISTINCT FROM %(served)s
+             ORDER BY reader, read_at DESC) other
+          JOIN deadlines x ON x.reading_id = other.id
+         WHERE x.date IS NOT NULL AND x.date NOT IN (SELECT date FROM deadlines WHERE reading_id = %(shown)s AND date IS NOT NULL)
+         ORDER BY x.date""",
+        {"id": id, "reader": shown["reader"], "pipeline": shown["pipeline"], "arrival": shown["arrival_date"],
+         "served": shown["served_date"], "shown": shown["id"]}).fetchall()

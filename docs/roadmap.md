@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current phase: Phase 1, started early on 15 December 2026** ([D20](decisions.md)). The preparation below is still open, and Phase 1 cannot end without it.
+**Current phase: Phase 2, started early on 18 December 2026** ([D45](decisions.md)), before the Phase 1 final test. Labelling and the final test go on alongside ([D46](decisions.md), proposed).
 
 Dates are estimates for part-time work. Each phase ends with a decision, and stopping is an acceptable result.
 
@@ -8,7 +8,7 @@ Dates are estimates for part-time work. Each phase ends with a decision, and sto
 |---|---|---|
 | [Preparation](#preparation) | until 3 Jan | Documents, labels and testers ready |
 | [1. Proof](#phase-1-proof) | 15 Dec 2026 – 31 Jan | We know whether the reading is reliable enough |
-| [2. First version](#phase-2-first-version) | 1 Feb – 11 Apr | One household uses Helo for its post |
+| [2. First version](#phase-2-first-version) | 18 Dec 2026 – 11 Apr | One household uses Helo for its post |
 | [3. Real use](#phase-3-real-use) | 12 Apr – 23 May | Two testers rely on it |
 | [4. First outsiders](#phase-4-first-outside-families) | 24 May – 4 Jul | 3–5 other families use it |
 
@@ -32,7 +32,7 @@ Build a tool that reads documents and is scored against the known answers. It ha
 - [x] A simple page for everyday use, kept apart from the test ([D36](decisions.md))
 - [x] What one needs to know besides deadlines, also from documents that are no letters ([D40](decisions.md))
 - [x] A local model that reads Arabic, compared with the built-in one
-- [ ] A small model on the PC, and an EU service on invented letters only
+- [ ] A small model on the PC, and an EU service on invented letters only. Moved to a later stage ([D45](decisions.md))
 - [ ] Improve on the 40 development documents
 - [ ] Final test on the 70 others
 
@@ -42,7 +42,18 @@ Build a tool that reads documents and is scored against the known answers. It ha
 
 ## Phase 2: First version
 
-Build what [requirements](requirements.md) marks as first version, for one household on our own hardware.
+Build what [requirements](requirements.md) marks as first version, for one household on our own hardware: this Mac ([D45](decisions.md)).
+
+Planned on 18 December 2026, in this order. Each step ends with something the household can use, and the workbench stays as the test tool.
+
+- [x] **Foundation.** PostgreSQL with households, people, users, documents, files, readings, facts, deadlines, answers, changes, jobs and an access log. Every row carries its household, and the database refuses rows of another household ([D47](decisions.md), [D54](decisions.md), rule 9). Reading jobs live in the database. Done on 18 December 2026; the letters of “My letters” move over when the owner runs `helo import-letters`
+- [ ] **Login and encryption** in the home Wi-Fi: accounts per person, an encrypted connection the phones trust, no access code any more ([D50](decisions.md), R24)
+- [ ] **The family app** in React with Vite ([D53](decisions.md)): add a letter by photo or PDF, several photos as one letter, arrival and envelope dates (R1–R5); the letter with its sources, brief and detailed (R6–R11, R30, R34, R35, R38); confirm and correct (R13, R21); the overview of what is next (R20, R36, R37); German, English and Arabic with right-to-left (R25); phone and screen readers (R26, R27); work in the background (R28). Started on 18 December 2026: the screens of “My letters” work in three languages on this computer
+- [ ] **Calendar reminders**: a subscription with an event and alarms per deadline, and a warning when a calendar stopped fetching (R15–R17, [D49](decisions.md))
+- [ ] **Search, export, delete, backup.** R18, R22, R23, and a tested restore (R29)
+- [ ] **Questions about the letters** (R19, [Q17](open-questions.md)) and forwarding emails (R1) come last, if time allows
+
+Next: login and encryption, so that phones in the home Wi-Fi can use the family app.
 
 **Continue if** the trilingual tester uses it for all new post, and no critical deadline passed without a warning.
 
