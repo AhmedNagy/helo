@@ -150,6 +150,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 
 - **Export** (R22, `helo/app/export.py`): one ZIP file with a README, `letters.json`, `people.json`, `calendars.json` and the original files unchanged. Made in the household's own transaction, so nothing of another household can enter it. Only for people who manage the household; no password hashes and no secret addresses ([D66](decisions.md)).
 - **Deleting the household** (R23): `DELETE FROM households` in its own transaction, and every record goes with it through the foreign keys. Then its cache folder. Only for people who manage it, after typing its name and the password.
+- **Running by itself** (`helo/app/service.py`, [D70](decisions.md)): `helo service install` writes two launchd agents. One runs `helo serve` with the user's session and restarts it after a crash; the other runs `helo backup --keychain` every night, taking the passphrase from the Keychain. Logs go to the data folder and hold no letter content.
 - **Backups** (R29, `helo/db/backup.py`, [D67](decisions.md)): `helo backup` runs pg_dump over the whole database and seals it with a passphrase. A small manifest inside records what was saved. `helo backup --check FILE` restores it into a throwaway database, compares every table's rows and the migrations, checks that a connection without a household still sees nothing, and removes the database again. `helo restore FILE` restores into a new database. The passphrase comes from `HELO_BACKUP_PASSPHRASE` or is asked for; without it a backup cannot be read.
 
 ### Search
@@ -183,7 +184,6 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 ### Not yet
 
 - **Passkeys and adding people in the app**: people are added and get passwords with `helo user` on the computer for now.
-- **Backups on another drive, made on a schedule**: `helo backup --to FOLDER` works, but nothing runs it by itself yet.
 - **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 
 ## What exists today

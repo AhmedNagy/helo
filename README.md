@@ -61,6 +61,14 @@ uv run helo backup --check /Volumes/YourDrive/Helo-backups/helo-DATE.helobackup
 
 Keep the passphrase safe: without it, nobody can read a backup.
 
+To keep Helo running after the Mac restarts, and make that backup every night at 3:00, install it as a background service once. The Keychain asks for the backup passphrase:
+
+```bash
+uv run helo service install --network --backup-to /Volumes/YourDrive/Helo-backups
+```
+
+`uv run helo service remove` undoes it.
+
 To bring over the letters of “My letters” from the workbench, run `uv run helo import-letters`. Nothing in the workbench changes. To try the app with the invented samples instead, run `uv run helo import-letters --demo` and `uv run helo serve --as demo`, which opens the Demo household on this computer without signing in.
 
 ## Where to start

@@ -76,6 +76,16 @@ def main(argv: list[str] | None = None) -> int:
     save.add_argument("--keep-days", type=int, default=30, help="delete older backups in that folder; the newest always stays")
     save.add_argument("--check", type=Path, metavar="FILE", help="instead: restore FILE into a throwaway database and compare it")
 
+    save.add_argument("--keychain", action="store_true", help="take the passphrase from the macOS Keychain (for the nightly backup)")
+
+    service = commands.add_parser("service", help="Run Helo in the background on this Mac, and back up every night.")
+    acts = service.add_subparsers(dest="action", required=True)
+    put = acts.add_parser("install", help="Start Helo with your session and after a crash; optionally back up every night.")
+    put.add_argument("--network", action="store_true", help="also for phones in the home Wi-Fi")
+    put.add_argument("--backup-to", type=Path, help="folder for the nightly backup, best on another drive")
+    put.add_argument("--backup-at", default="03:00", help="time of the backup, such as 03:00")
+    acts.add_parser("remove", help="Stop Helo running in the background, and the nightly backup.")
+
     back = commands.add_parser("restore", help="Restore a backup into a new database. The running one is never touched.")
     back.add_argument("file", type=Path)
     back.add_argument("--into", help="name of the new database (default: helo_restored_DATE)")
@@ -86,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
     try:
         return COMMANDS[args.command](args) or 0
-    except (DatabaseError, ValueError) as e:
+    except (DatabaseError, ValueError, RuntimeError) as e:
         print(f"Not done: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
@@ -264,10 +274,14 @@ def _status(_) -> None:
     _household(argparse.Namespace(action="list"))
 
 
-def _passphrase(twice: bool) -> str:
+def _passphrase(twice: bool, keychain: bool = False) -> str:
     import getpass as asking
     import os
 
+    if keychain:
+        from .service import keychain_passphrase
+
+        return keychain_passphrase()
     if os.environ.get("HELO_BACKUP_PASSPHRASE"):
         return os.environ["HELO_BACKUP_PASSPHRASE"]
     first = asking.getpass("Backup passphrase: ")
@@ -291,12 +305,38 @@ def _backup(args) -> None:
     repository = Path(__file__).resolve().parents[2]
     if folder == repository or repository in folder.parents:
         raise DatabaseError("Backups hold real letters: choose a folder outside the repository.")
-    path = module.backup(folder, _passphrase(True), keep_days=args.keep_days)
+    path = module.backup(folder, _passphrase(not args.keychain, args.keychain), keep_days=args.keep_days)
     print(f"Saved      {path}  ({path.stat().st_size // 1024} KB, encrypted)")
     print("Keep       the passphrase safe: without it, nobody can read the backup, not even you.")
     if not args.to:
         print("Advice     copy backups to another drive too, or use --to with a folder on one.")
     print(f"Check it   helo backup --check {path}")
+
+
+def _service(args) -> None:
+    from . import service
+
+    if sys.platform != "darwin":
+        raise DatabaseError("helo service is for macOS. On Linux, run helo serve with systemd.")
+    if args.action == "remove":
+        removed = service.remove()
+        print("Removed: " + ", ".join(p.name for p in removed) if removed else "Helo was not installed as a service.")
+        return
+    try:
+        hour, minute = (int(x) for x in args.backup_at.split(":"))
+        assert 0 <= hour < 24 and 0 <= minute < 60
+    except (ValueError, AssertionError):
+        raise DatabaseError("Give the backup time as HH:MM, such as 03:00.") from None
+    backup_to = args.backup_to.expanduser().resolve() if args.backup_to else None
+    if backup_to:
+        repository = Path(__file__).resolve().parents[2]
+        if backup_to == repository or repository in backup_to.parents:
+            raise DatabaseError("Backups hold real letters: choose a folder outside the repository.")
+        service.store_passphrase()
+    for path in service.install(Cache().root, network=args.network, backup_to=backup_to, hour=hour, minute=minute):
+        print(f"Installed  {path}")
+    print("Helo now starts with your session and comes back after a crash." + (f" A backup is made every night at {args.backup_at}." if backup_to else ""))
+    print(f"Logs       {Cache().root / 'logs'}\nRemove     helo service remove")
 
 
 def _restore(args) -> None:
@@ -309,7 +349,7 @@ def _restore(args) -> None:
 
 
 COMMANDS = {"setup": _setup, "migrate": _migrate, "household": _household, "user": _user, "serve": _serve, "worker": _worker,
-            "import-letters": _import, "status": _status, "backup": _backup, "restore": _restore}
+            "import-letters": _import, "status": _status, "backup": _backup, "restore": _restore, "service": _service}
 
 if __name__ == "__main__":
     sys.exit(main())
