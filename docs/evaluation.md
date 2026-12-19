@@ -275,3 +275,27 @@ Letters that Helo had never seen, version 11. The answers of the first two sets 
 - The photos are simulated from letters that were used for improving Helo. They show that bad pictures do little harm, not that Helo reads new letters well.
 - Of 24 ticks on the handwritten forms, 23 were read right and certain. One was lost without notice. Since then, a tick without readable words is reported.
 - **A reading can fail in ways these tables do not show.** Trying the simple page by hand uncovered that opening a letter while it was being read could lose a line. A test now covers it. Letters that were read for the first time while open on the screen, before 17 December 2026, should be read again.
+
+### Sample notices from authorities, 19 December 2026
+
+49 documents downloaded that day and read by Qwen, version 14. They stay in `~/Helo-testsets/downloads-2026-12-19` and are deleted with the other test sets. All are published samples with invented people:
+
+| Set | What it is |
+|---|---|
+| German, 20 | Sample notices (Musterbescheide) of tax offices, cities and job centres: income and property tax, housing benefit, citizen's income, a fine, municipal fees, utility costs, a pension statement. Some have placeholder dates such as TT.MM.2015, one lacks the page on how to object, and five are explanation sheets or templates, not letters |
+| English, 17 | Sample notices of the US tax office (IRS): balance due, reminders, changes to a return, refunds, final notices before a levy |
+| Arabic, 12 | Arabic notices of US cities: water shut-offs, a speed camera fine, a debt collector, utility help, a public hearing. Most leave date fields blank |
+
+**The answers were written by an AI assistant from the documents, and no person has checked them.** Some were corrected after seeing Helo's reading, so those are not independent: one sender, one appeal period the letter names, and the type and sender of the US notices. In Helo, `tax_notice` means a German Steuerbescheid with its German objection rule, which must not apply to a US letter.
+
+Version 15 is today's checks run on the same model answers.
+
+| Language | Critical deadlines handled, 14 → 15 | Wrong but certain, 14 → 15 | Basic details | Needing confirmation, 14 → 15 | Median time |
+|---|---|---|---|---|---|
+| German | 7 of 7 → 7 of 7, certain 2 → 5 | 2 → 0 | 47 of 60 | 15 → 17 of 20 | 2 min |
+| English | 16 of 16 | 2 → 0 | 43 of 51 | 17 → 17 of 17 | 2½ min |
+| Arabic | 1 of 1 | 0 → 0 | 28 of 36 | 11 → 11 of 12 | 1½ min |
+
+- **Four wrong dates shown as certain were found and fixed** ([how](document-reading.md#solved-on-19-december-2026)): a reference day taken as the letter's date, a period counted from the arrival although the letter counts from its own date, and a period of a later letter. One fault stopped a whole reading. Replayed on 270 test letters, only the letters they were found in change.
+- **Too many letters ask for confirmation.** Mostly with reason: placeholder dates, a missing page, a state holiday Helo does not know, Arabic notices without a sender. The US notices list many periods in general paragraphs, which Helo's second search finds and the model did not report. The target of fewer than 30% is far off for documents like these.
+- **Basic details** miss mostly on the type: payment reminders of the US tax office and Arabic notices come out as "other".
