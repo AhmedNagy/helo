@@ -611,3 +611,9 @@ def test_a_period_of_a_letter_that_may_come_later_is_never_certain():
                         "source_text": "you don't pay the balance due within 10 days of the date of the notice"}]), LEVY, arrived=date(2019, 2, 3))
     [later] = [d for d in out["deadlines"] if d["date"] == "2019-02-08"]  # a Friday: nothing else makes it uncertain
     assert not later["certain"] and "later letter" in later["reasons"][0]
+
+
+def test_a_later_letters_period_that_only_helos_search_found_is_no_deadline():
+    out = run(english([]), LEVY, arrived=date(2019, 2, 3))
+    assert not any(d["date"] == "2019-02-08" for d in out["deadlines"])  # the model left it out too
+    assert any(d["date"] == "2019-02-28" for d in out["deadlines"])  # the letter's own period is still found

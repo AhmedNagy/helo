@@ -579,6 +579,9 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                            if s != "unknown"), "unknown")
             item = dict(number=p.number, unit=p.unit, starts_with=starts)
             if _LATER_LETTER.search(doc.text[slice(*_whole_sentence(doc.text, span))] if span else passage):
+                if found_by == "code":  # the model left it out too: no deadline of this letter
+                    facts.remove(fact)
+                    return
                 fact.doubt("This period starts with a later letter, if the sender sends one, not with this letter.")
         else:
             fact.doubt("Helo could not read a date or period in this passage.")
