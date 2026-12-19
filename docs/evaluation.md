@@ -152,6 +152,7 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-17 | Same, English | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 | 2026-12-17 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 | 2026-12-18 | Qwen4 35B A3B 4-bit (Unsloth), version 14, **invented samples** | 20 | same as version 13 | 0 | same | same |
+| 2026-12-19 | Qwen4 35B A3B 4-bit (Unsloth), version 15, **invented samples** | 20 | same as version 14 | 0 | same | same |
 
 The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 
@@ -293,9 +294,9 @@ Version 15 is today's checks run on the same model answers.
 | Language | Critical deadlines handled, 14 → 15 | Wrong but certain, 14 → 15 | Basic details | Needing confirmation, 14 → 15 | Median time |
 |---|---|---|---|---|---|
 | German | 7 of 7 → 7 of 7, certain 2 → 5 | 2 → 0 | 47 of 60 | 15 → 17 of 20 | 2 min |
-| English | 16 of 16 | 2 → 0 | 43 of 51 | 17 → 17 of 17 | 2½ min |
+| English | 16 of 16 | 2 → 0 | 43 → 47 of 51 | 17 → 17 of 17 | 2½ min |
 | Arabic | 1 of 1 | 0 → 0 | 28 of 36 | 11 → 11 of 12 | 1½ min |
 
 - **Four wrong dates shown as certain were found and fixed** ([how](document-reading.md#solved-on-19-december-2026)): a reference day taken as the letter's date, a period counted from the arrival although the letter counts from its own date, and a period of a later letter. One fault stopped a whole reading. Replayed on 270 test letters, only the letters they were found in change.
 - **Too many letters ask for confirmation.** Mostly with reason: placeholder dates, a missing page, a state holiday Helo does not know, Arabic notices without a sender. The US notices list many periods in general paragraphs, which Helo's second search finds and the model did not report. The target of fewer than 30% is far off for documents like these.
-- **Basic details** miss mostly on the type: payment reminders of the US tax office and Arabic notices come out as "other".
+- **Basic details** miss mostly on the type. Version 15 recognises the US tax office's reminders; Arabic notices still come out as "other".
