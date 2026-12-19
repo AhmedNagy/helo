@@ -269,3 +269,13 @@ def test_letters_do_not_vouch_for_each_other():
     line = _line(_word("Bewilligung", 0.1, 0.1), _word("B", 0.22, 0.018), _word("Damit", 0.25, 0.06))
     for recognised in (True, False):
         assert put_back([line], [_sign("☒", 0.22), _sign("☒", 0.251)], [], recognised)[0]["text"] == "Bewilligung B Damit"
+
+
+def test_a_filled_field_beside_no_line_becomes_a_line_of_its_own():
+    # Found on 19 December 2026 with a public sample notice from a PDF: a filled-in field far from any printed line
+    # became a line without text, and reading the whole letter failed with KeyError.
+    above, below = words("Bescheid über Leistungen", 0.1), words("Mit freundlichen Grüßen", 0.6)
+    lone = {"text": "3", "box": [0.6, 0.35, 0.004, 0.012]}  # one digit: narrower than half its height
+    for recognised in (True, False):
+        out = put_back([above, below], [], [lone], recognised=recognised)
+        assert [l["text"] for l in out] == ["Bescheid über Leistungen", "3", "Mit freundlichen Grüßen"]

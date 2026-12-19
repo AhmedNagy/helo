@@ -210,7 +210,8 @@ def put_back(lines: list[dict], signs: list[dict], filled: list[dict], recognise
             best[1]["words"], best[1]["changed"] = [*best[1]["words"], item], True
         elif not item.get("sign"):  # a box without words beside it says nothing
             at = next((i for i, l in enumerate(lines) if l["box"][1] > y), len(lines))
-            lines.insert(at, {"confidence": 1.0, "box": item["box"], "words": [item], "changed": True})
+            # Its text at once: the steps before it is rewritten below read the text of every line.
+            lines.insert(at, {"text": item["text"], "confidence": 1.0, "box": item["box"], "words": [item], "changed": True})
 
     out = []
     lines = under_headings(_same_row(lines))
