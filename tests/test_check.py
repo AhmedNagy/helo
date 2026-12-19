@@ -584,3 +584,30 @@ def test_a_fine_notice_has_two_weeks_from_service():
     out = run(raw, FINE, arrived=date(2027, 2, 8), served=date(2027, 2, 8))
     [objection] = [d for d in out["deadlines"] if d["action"] == "object"]
     assert (objection["date"], objection["certain"], objection["rule"]) == ("2027-02-22", True, "fine_notice_objection")
+
+
+# Found on 19 December 2026 in sample notices of the US tax office.
+LEVY = """Internal Revenue Service
+Notice date January 29, 2019
+Amount due immediately: $9,533.53
+If you don't call us to make payment arrangements or we don't receive the amount due within 30 days from the date of this notice, we may levy your property.
+If we issue a Notice of Intent to Levy and you don't pay the balance due within 10 days of the date of the notice, the penalty increases."""
+
+
+def english(deadlines):
+    return GOOD | {"type": "payment_reminder", "sender": "Internal Revenue Service", "printed_date": "January 29, 2019", "request": "",
+                   "amounts": [], "deadlines": deadlines}
+
+
+def test_a_period_counts_from_what_follows_it_not_from_an_earlier_word():
+    out = run(english([{"action": "pay", "when": "within 30 days from the date of this notice",
+                        "source_text": "we don't receive the amount due within 30 days from the date of this notice"}]), LEVY, arrived=date(2019, 2, 3))
+    dates = {(d["date"], d["certain"]) for d in out["deadlines"] if d["action"] == "pay"}
+    assert ("2019-02-28", True) in dates and not any(day == "2019-03-05" for day, _ in dates)  # from the notice, not its arrival
+
+
+def test_a_period_of_a_letter_that_may_come_later_is_never_certain():
+    out = run(english([{"action": "other", "when": "within 10 days of the date of the notice",
+                        "source_text": "you don't pay the balance due within 10 days of the date of the notice"}]), LEVY, arrived=date(2019, 2, 3))
+    [later] = [d for d in out["deadlines"] if d["date"] == "2019-02-08"]  # a Friday: nothing else makes it uncertain
+    assert not later["certain"] and "later letter" in later["reasons"][0]

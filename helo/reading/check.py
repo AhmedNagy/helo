@@ -218,6 +218,10 @@ _ACTION_WORDS = {
 }
 
 _EASTERN = re.compile("[٠-٩۰-۹]")
+# "If we issue a Notice of Intent to Levy and you don't pay within 10 days of the date of the notice": a period of a
+# letter that may come later. Found on 19 December 2026 in a sample notice of the US tax office.
+_LATER_LETTER = re.compile(r"\b(?:if|when|once|after) we (?:issue|send|mail|file|serve)\b|\b(?:wenn|falls|sobald|nachdem) wir\b[^.!?]{0,80}"
+                           r"\b(?:erlassen|senden|schicken|zustellen|übersenden)\b", re.I)
 _DUE_LABEL = re.compile(r"(?:تاريخ )?ال[اأ]?ستح[قف]ا[قف]|fälligkeits(?:datum|termin)|\bfällig am\b|\bzahlbar bis\b|\bdue date\b|\bpayment due by\b", re.I)
 _REFUND = re.compile(r"guthaben|erstatt|gutschrift|rückzahlung|\brefund|\bcredit\b|we will pay", re.I)
 # "Die Überweisung erfolgt innerhalb von 10 Tagen": the sender pays. Used only in a letter about a refund.
@@ -563,9 +567,19 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 fact.doubt(p.doubt)
             fact.value = f"{p.number} {p.unit}"
             compare_look(fact)
-            # The start is often named in the next sentence.
-            around = passage + " " + (doc.text[span[1]: span[1] + 180] if span else "")
-            item = dict(number=p.number, unit=p.unit, starts_with=start_of_period(around))
+            # What follows the period names its start: "within 30 days from the date of this notice", "innerhalb eines Monats
+            # nach Bekanntgabe". Only then what comes before it ("Nach Erhalt ... zwei Wochen"), then the next sentence.
+            # Found on 19 December 2026: "we don't receive the amount due within 30 days from the date of this notice"
+            # was counted from the letter's arrival, because "receive" came first.
+            # Looked for in the whole passage: the narrowed part can be just "innerhalb von drei Wochen".
+            there = next((q for q in find_periods(passage) if (q.number, q.unit) == (p.number, p.unit)), None)
+            source, where = (passage, there) if there else (narrowed if find_periods(narrowed) else passage, p)
+            following = doc.text[span[1]: span[1] + 180] if span else ""
+            starts = next((s for s in (start_of_period(source[where.end:]), start_of_period(source[:where.start]), start_of_period(following))
+                           if s != "unknown"), "unknown")
+            item = dict(number=p.number, unit=p.unit, starts_with=starts)
+            if _LATER_LETTER.search(doc.text[slice(*_whole_sentence(doc.text, span))] if span else passage):
+                fact.doubt("This period starts with a later letter, if the sender sends one, not with this letter.")
         else:
             fact.doubt("Helo could not read a date or period in this passage.")
             item = {}
