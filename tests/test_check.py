@@ -541,3 +541,29 @@ def test_a_date_helo_picked_itself_is_never_certain():
     printed = next(f for f in out["facts"] if f["kind"] == "printed_date")
     assert printed["value"] == "2027-03-02" and not printed["certain"] and printed["found_by"] == "code"
     assert out["needs_confirmation"]
+
+
+# Found on 19 December 2026 in a public property tax notice: the table names the instalments ("Fälligkeit 15.05.25"),
+# the model quoted the sentence explaining them, which puts "fällig" after the date, and Helo doubted every instalment.
+SCHEDULE = """Stadtverwaltung Musterstadt
+Musterstadt, 11.04.2025
+Festsetzungsbescheid Grundsteuer 2025
+Fälligkeit 15.05.25 15.08.25 15.11.25
+Betrag 250,00 € 125,00 € 125,00 €
+Die nächste Zahlung ist am 15.05.2025 in der angegebenen Höhe fällig."""
+
+
+def test_a_due_day_named_in_a_table_makes_its_sentence_clear():
+    raw = GOOD | {"type": "official_decision", "sender": "Stadtverwaltung Musterstadt", "printed_date": "11.04.2025", "amounts": [], "request": "",
+                  "deadlines": [{"action": "pay", "when": "am 15.05.2025", "source_text": "Die nächste Zahlung ist am 15.05.2025 in der angegebenen Höhe fällig."}]}
+    out = run(raw, SCHEDULE, arrived=date(2025, 4, 14))
+    pay = next(d for d in out["deadlines"] if d["action"] == "pay" and d["date"] == "2025-05-15")
+    assert pay["certain"]
+
+
+def test_a_day_without_due_wording_anywhere_stays_uncertain():
+    text = "Stadtverwaltung Musterstadt\nMusterstadt, 11.04.2025\nWir haben Ihre Unterlagen am 15.05.2025 erhalten."
+    raw = GOOD | {"type": "information", "sender": "Stadtverwaltung Musterstadt", "printed_date": "11.04.2025", "amounts": [], "request": "",
+                  "deadlines": [{"action": "reply", "when": "am 15.05.2025", "source_text": "Wir haben Ihre Unterlagen am 15.05.2025 erhalten."}]}
+    out = run(raw, text, arrived=date(2025, 4, 14))
+    assert not any(d["certain"] for d in out["deadlines"] if d["date"] == "2025-05-15")

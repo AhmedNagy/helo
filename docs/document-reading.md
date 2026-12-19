@@ -112,6 +112,7 @@ The boxes had been found before, but text recognition had merged many of them wi
 Found with 49 public sample notices downloaded that day ([evaluation](evaluation.md#results)).
 
 - **A reference day taken as the date of the letter.** Two property tax notices from tax offices had the letter's own date left as a placeholder (XX.XX.2022). Helo took "Hauptveranlagung auf den 1. Januar 2025" as the printed date and showed an objection deadline counted from it as certain. Now a date after words such as "auf den", "zum", "ab dem", "Stand" or "as of" is not taken as the letter's date, and a date Helo picks itself, because the model named none, is always uncertain. Run again on the saved answers of 231 test letters, 7 change: those two now ask for the date, and five mark a picked date as uncertain. No deadline that was right changed.
+- **Instalments doubted one by one.** A property tax notice names its due days in a table ("Fälligkeit 15.05.25") and explains them in a sentence that puts "fällig" after the date. The model quoted the sentence, and Helo doubted every instalment. Now a date counts as clearly due when the letter says so anywhere. Replayed on 231 test letters, 3 change, and every date that became certain is right: two notices of these and a German invoice whose due date stands after "Fällig".
 - **A form field beside no line.** A filled-in field far from any printed line, as narrow as one digit, made reading the whole letter fail. It now becomes a line of its own.
 
 ### Not solved

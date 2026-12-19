@@ -544,7 +544,10 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 fact.doubt("The passage names more than one date, so Helo uses the earlier one.")
             if best.doubt:
                 fact.doubt(best.doubt)
-            unclear = span and not any(h.start <= base + best.start < h.end for h in hints)
+            # Clear if the wording here, or anywhere else in the letter, says that this day is due: a schedule of
+            # instalments often names the days in a table and explains them in a sentence that puts "fällig" last.
+            unclear = span and not any(h.start <= base + best.start < h.end for h in hints) and not any(
+                h.date == best.date for h in hints)
             if unclear and found_by == "model" and printed and best.date <= printed:
                 facts.remove(fact)
                 return  # the date of the letter itself, or an earlier one
