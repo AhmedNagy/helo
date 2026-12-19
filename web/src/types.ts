@@ -144,6 +144,8 @@ export interface Reading {
   also_found: { action: string; date: string }[];
   /** R4: the first page whose photo is too poor to read. Missing in readings from before 19 December 2026. */
   poor_photo?: { page: number; kind: "empty" | "unclear" } | null;
+  /** R10: accounts in this letter that the same sender's other letters do not name. */
+  bank_changed?: { here: string[]; before: string[]; letters: number[] } | null;
 }
 
 export interface Letter {

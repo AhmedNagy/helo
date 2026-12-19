@@ -154,6 +154,14 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
           <div><Link className="button main" to={`/add?replaces=${letter.id}`}>{t.view.newPhoto}</Link></div>
         </Notice>
       ) : null}
+      {r.bank_changed ? (
+        <Notice tone="bad">
+          <h2>{t.view.bankChanged}</h2>
+          <p>{t.view.bankHere} <bdi className="num">{r.bank_changed.here.join(", ")}</bdi></p>
+          <p>{t.view.bankBefore(list(r.bank_changed.letters.map((n) => `${t.letter} ${n}`)))} <bdi className="num">{r.bank_changed.before.join(", ")}</bdi></p>
+          <p>{t.view.bankHelp}</p>
+        </Notice>
+      ) : null}
       {warnings.length ? (
         <Notice tone="bad">
           <h2>{t.view.careful}</h2>

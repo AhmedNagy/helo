@@ -30,7 +30,7 @@ from helo.reading.models import Reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
-from . import calendar, queue, store
+from . import bank, calendar, queue, store
 from .export import export
 from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
@@ -272,7 +272,10 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
                 out["reading"] = result | {"id": shown["id"], "detailed": shown["detailed"],
                                            "old": (shown["pipeline"], shown["prompt"]) != (PIPELINE_VERSION, PROMPT_VERSION),
                                            "usual": shown["reader"] == usual_reader(),
-                                           "also_found": [] if shown["error"] else store.also_found(conn, d["id"], shown)}
+                                           "also_found": [] if shown["error"] else store.also_found(conn, d["id"], shown),
+                                           "bank_changed": None if shown["error"] else bank.changed(
+                                               conn, d["id"], next((f["value"] for f in result.get("facts", []) if f["kind"] == "sender"), None),
+                                               usual_reader())}
                 for x in out["reading"].get("deadlines", []):
                     x["key"] = store.deadline_key(x)
             store.log(conn, "document.open", user=person.user, document=d["id"], client=client(request), once_in="5 minutes")

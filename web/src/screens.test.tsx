@@ -200,4 +200,16 @@ describe("the family app", () => {
     await user.click(screen.getByRole("link", { name: /Bill/ }));
     await waitFor(() => expect(window.location.pathname).toBe("/letters/l1"));
   });
+
+  it("points out a bank account the sender did not use before, without calling the letter fake (R10)", async () => {
+    LETTER.reading!.bank_changed = { here: ["DE02 1203 0000 0000 2020 51"], before: ["DE89 3704 0044 0532 0130 00"], letters: [3] };
+    try {
+      show("/letters/l1");
+      expect(await screen.findByText("This letter names a different bank account than other letters from the same sender")).toBeInTheDocument();
+      expect(screen.getByText("DE89 3704 0044 0532 0130 00")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/\bfake\b|forged letter\b/i);
+    } finally {
+      LETTER.reading!.bank_changed = null;
+    }
+  });
 });

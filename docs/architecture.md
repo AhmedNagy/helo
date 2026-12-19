@@ -353,6 +353,7 @@ sequenceDiagram
 - **A date is a certain deadline only if the letter's wording says so.** The model's claim is not enough. Dates in a passage addressed to a computer are never certain.
 - **Arabic digits read from a picture are certain only if two independent readings agree** on them, and nowhere on that page disagree ([results](document-reading.md#what-the-second-look-changes)). With a model that cannot see, they are never certain.
 - **Long letters are explained from all their pages.** If a letter doesn't fit into one request, the model first writes notes on each part. Code drops notes with numbers that are not in that part, and the result names the pages it covers.
+- **A changed bank account is pointed out by code** (`helo/app/bank.py`, R10). It finds valid IBANs in the letter's text and compares them with the same sender's other letters in the household. Helo never calls a letter fake.
 - **Numbers are only money if the letter says so.** Code drops amounts with another unit, such as kWh, and tells subtotals from the sum still to pay.
 - **Deadline sentences are written by code** in every language. The model only describes the letter.
 - **The important points are chosen by the model and checked by code.** It names the lines each point rests on. A point without a place in the document, with advice, or with an all-clear is refused. One with a number that does not stand there is marked. Each part of a long letter gets a say, and pages that could not be searched are named.

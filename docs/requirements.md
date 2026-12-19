@@ -22,7 +22,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R7** It explains this in the user's chosen language, keeping important German terms beside the translation.
 - **R8** Every date, amount and request links to the place in the document it came from.
 - **R9** Uncertain details are marked as uncertain, not presented as fact.
-- **R10** Suspicious signs are pointed out, such as an unknown sender or bank details that differ from earlier letters. Helo does not declare a letter genuine or fake.
+- **R10** Suspicious signs are pointed out, such as an unknown sender or bank details that differ from earlier letters. Helo does not declare a letter genuine or fake. In the family app since 19 December 2026, code compares the IBANs in a letter with those in the same sender's other letters, and points out an account they never named ([D68](decisions.md)).
 - **R11** Court papers, evictions, residence decisions and similar letters show a "get help from a person" message.
 - **R30** The user can choose between a brief and a deep explanation. The deep one goes through the whole document: what is happening, each question of a form with its answer, all payments, periods and people. What could not be read is listed, so that nothing is left out silently. Owner's request of 16 December 2026, for long forms. In the workbench since the same day.
 - **R38** Every answer in a form is explained together with its question. A wrong or swapped answer is worse than a missing one, so an answer Helo cannot read or assign is shown as such. Owner's request of 17 December 2026.
