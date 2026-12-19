@@ -104,6 +104,7 @@ export const en = {
     everybody: "The whole household",
     replaceTitle: "Take a new photo",
     replaceNote: "The earlier photos of this letter, and what Helo read from them, are deleted when you add the new ones.",
+    emailHint: "A letter that came by email: save the email as a file (.eml) and add it here. Its attachments become the letter.",
     chooseFile: "Choose at least one photo or file.",
   },
 

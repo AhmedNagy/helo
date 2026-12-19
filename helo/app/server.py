@@ -30,7 +30,7 @@ from helo.reading.models import Reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
-from . import bank, calendar, queue, store
+from . import bank, calendar, mail, queue, store
 from .export import export
 from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
@@ -241,6 +241,11 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
                   arrival_date: str = Form(""), served_date: str = Form(""), concerns: str = Form(""), replaces: str = Form(""),
                   person: Person = Depends(who)):
         uploads = [store.Upload(await f.read(), f.filename or "") for f in files]
+        if any(mail.looks_like_email(u.content, u.name) for u in uploads):  # R1: the attachments are the letter
+            if len(uploads) > 1:
+                raise store.Refused("Add an email on its own, without other files.")
+            uploads, sent = mail.letter_of(uploads[0].content)
+            arrival_date = arrival_date or (sent.isoformat() if sent else "")
         with db.household(person.household) as conn:
             row = store.add_document(conn, uploads, language=language, title=title, arrival_date=arrival_date or None,
                                      served_date=served_date or None, user=person.user, concerns=concerns or None, replaces=replaces or None)

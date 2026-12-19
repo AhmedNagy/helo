@@ -109,6 +109,7 @@ flowchart TB
 | Worker | `helo/app/worker.py` | Takes the oldest waiting job, runs the same `read_document` as the workbench, keeps the result. Only one runs, decided by a lock in PostgreSQL ([D55](decisions.md)) |
 | Server | `helo/app/server.py` | The API under `/api`, and the built app from `web/dist` |
 | Cache | `helo/app/cache.py` | Copies of originals and page pictures on disk, for the programs that need files. Made again from the database when missing ([D52](decisions.md)) |
+| Emails | `helo/app/mail.py` | An email saved as a file: its PDF and photo attachments become the letter ([D69](decisions.md)) |
 | Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
 | Interface | `web/` | React screens: sign-in, overview (filtered by person), adding a letter with the camera, one letter with its pages and details, settings with people, devices and password. Words in German, English and Arabic, right to left for Arabic. A web app manifest lets phones add it to the home screen; nothing is kept on the phone ([D63](decisions.md)) |
 | Signing in | `helo/app/auth.py`, `migrations/0002_login.sql` | Passwords, sessions, limits on wrong tries ([D60](decisions.md)) |

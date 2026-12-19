@@ -6,7 +6,7 @@ Refer to requirements by their number in commits and tests. Don't reuse numbers;
 
 ## Adding documents
 
-- **R1** The user can photograph a document on a phone, upload a PDF or image, or forward an email with attachments.
+- **R1** The user can photograph a document on a phone, upload a PDF or image, or forward an email with attachments. In the family app since 19 December 2026, an email saved as a file (.eml) can be added: its attachments become the letter ([D69](decisions.md)).
 - **R2** Several photos can be combined into one document, in order. In the family app the pages can be moved before sending (since 19 December 2026).
 - **R3** The original file is kept unchanged. In the family app the database gives Helo no right to change it (since 18 December 2026).
 - **R4** If an image is too poor to read, Helo says so and asks for a new one. In the family app it names the page and offers to take new photos, which then replace the poor ones ([D61](decisions.md), since 19 December 2026).

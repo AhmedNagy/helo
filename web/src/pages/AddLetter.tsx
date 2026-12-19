@@ -11,7 +11,7 @@ import { useLetter, usePeople } from "../queries";
 import { Field, Notice, Segments, problem, useTitle, useToast } from "../ui";
 
 type When = "today" | "yesterday" | "other" | "unknown";
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff,image/*,application/pdf";
+const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff,.eml,image/*,application/pdf,message/rfc822";
 
 export function AddLetter() {
   const { t } = useWords();
@@ -82,6 +82,7 @@ function Form({ earlier }: { earlier?: { id: string; language: Lang; arrival_dat
         <section className="panel">
           <h2>{t.add.pages}</h2>
           <p className="muted">{t.add.pagesHelp}</p>
+          {camera ? null : <p className="small muted">{t.add.emailHint}</p>}
           <Pages files={files} remove={(i) => setFiles(files.filter((_, j) => j !== i))} move={move} />
           <div className="row">
             {camera ? (

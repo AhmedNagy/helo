@@ -104,6 +104,7 @@ export const de: Messages = {
     everybody: "Den ganzen Haushalt",
     replaceTitle: "Neues Foto aufnehmen",
     replaceNote: "Die früheren Fotos dieses Briefs und was Helo daraus gelesen hat, werden gelöscht, wenn Sie die neuen hinzufügen.",
+    emailHint: "Ein Brief, der per E-Mail kam: Speichern Sie die E-Mail als Datei (.eml) und fügen Sie sie hier hinzu. Ihre Anhänge werden zum Brief.",
     chooseFile: "Wählen Sie mindestens ein Foto oder eine Datei.",
   },
 
