@@ -58,6 +58,7 @@ export const api = {
   forgetDevice: (id: string) => call<{ ok: true }>(`/me/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   password: (current: string, next: string) => call<{ ok: true }>("/me/password", { method: "PUT", json: { current, new: next } }),
   me: () => call<Me>("/me"),
+  deleteHousehold: (confirm: string, password: string) => call<{ ok: true }>("/household", { method: "DELETE", json: { confirm, password } }),
   calendars: () => call<Calendar[]>("/calendars"),
   addCalendar: (name: string, person: string | null) => call<{ id: string; url: string; webcal: string }>("/calendars", { method: "POST", json: { name, person } }),
   removeCalendar: (id: string) => call<{ ok: true }>(`/calendars/${encodeURIComponent(id)}`, { method: "DELETE" }),

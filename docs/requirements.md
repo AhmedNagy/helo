@@ -48,8 +48,8 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 ## Control
 
 - **R21** The user can correct any detail. Corrections are stored with the original value. In the family app every change is kept with the value before it, and that history cannot be changed (since 18 December 2026).
-- **R22** The user can export everything: original files plus data in an open format.
-- **R23** The user can delete a document or the whole household, including derived data. Backups expire within a stated time.
+- **R22** The user can export everything: original files plus data in an open format. In the family app since 19 December 2026: one ZIP file with the originals unchanged and the data as JSON, for the person who manages the household ([D66](decisions.md)).
+- **R23** The user can delete a document or the whole household, including derived data. Backups expire within a stated time. In the family app the household is deleted by the person who manages it, after typing its name and their password. Backups are deleted after 30 days unless chosen otherwise ([D67](decisions.md)).
 - **R24** Access requires a login. Data of one household is never visible to another. In the family app since 19 December 2026: each person signs in with a password, and sees and signs out their devices in the settings ([D60](decisions.md)).
 
 ## Quality
@@ -60,7 +60,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R26** It is usable on a phone browser. The family app can be added to the home screen like an app, and shows how far an upload has got.
 - **R27** Text has sufficient contrast and works with screen readers.
 - **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).
-- **R29** Backup and restore has been tested, not only configured.
+- **R29** Backup and restore has been tested, not only configured. Since 19 December 2026: `helo backup --check FILE` restores a backup into a throwaway database and compares it with what was saved; a test does the same on every run.
 
 ## Not in the first version
 

@@ -22,6 +22,7 @@ __all__ = ["Person", "create_app"]
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 
 from helo.db import Database
 from helo.reading.extract import ACTIONS, PROMPT_VERSION
@@ -30,6 +31,7 @@ from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
 from . import calendar, queue, store
+from .export import export
 from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
 from .worker import Worker, installed_readers
@@ -176,7 +178,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
     @app.get("/api/me")
     def me(person: Person = Depends(who)):
         with db.household(person.household) as conn:
-            user = conn.execute("SELECT name, language, explain_in FROM users WHERE id = %s", [person.user]).fetchone()
+            user = conn.execute("SELECT name, language, explain_in, is_admin FROM users WHERE id = %s", [person.user]).fetchone()
         return {"household": person.household_name, "user": user, "model_ready": model.ready(), "signed_in": person.session is not None,
                 "versions": {"pipeline": PIPELINE_VERSION, "prompt": PROMPT_VERSION}, "actions": ACTIONS}
 
@@ -342,6 +344,48 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         types = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png", ".heic": "image/heic", ".tif": "image/tiff"}
         name = f"letter-{d['number']}-{position}{found['kind']}"
         return Response(bytes(found["content"]), media_type=types[found["kind"]], headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    # --- The whole household (R22, R23) ---------------------------------------------------------------------------------
+
+    def admin_only(conn, person: Person) -> None:
+        if not conn.execute("SELECT is_admin FROM users WHERE id = %s", [person.user]).fetchone()["is_admin"]:
+            raise HTTPException(403, "Only a person who manages the household can do this.")
+
+    @app.get("/api/export")
+    def export_household(request: Request, person: Person = Depends(who)):
+        folder = cache.root / "exports"
+        folder.mkdir(exist_ok=True, mode=0o700)
+        target = folder / f"{person.household}-{secrets.token_hex(8)}.zip"
+        try:
+            with db.household(person.household) as conn:
+                admin_only(conn, person)
+                export(conn, target)
+                store.log(conn, "household.export", user=person.user, client=client(request))
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        target.chmod(0o600)
+        name = f"helo-{time.strftime('%Y-%m-%d')}.zip"
+        return FileResponse(target, media_type="application/zip", filename=name, background=BackgroundTask(target.unlink, missing_ok=True))
+
+    @app.delete("/api/household")
+    async def delete_household(request: Request, person: Person = Depends(who)):
+        """Everything of the household, including every person's sign-in (R23). Needs its name typed, and the password."""
+        body = await request.json()
+        with db.household(person.household) as conn:
+            admin_only(conn, person)
+            name = conn.execute("SELECT name FROM households").fetchone()["name"]
+        if str(body.get("confirm") or "").strip().casefold() != name.strip().casefold():
+            raise store.Refused("Type the household's name exactly as it is shown.")
+        if person.session:
+            auth.confirm(person, str(body.get("password") or ""), address=client(request))
+        with db.household(person.household) as conn:
+            conn.execute("DELETE FROM households")
+        cache.forget_household(person.household)
+        log.info("A household was deleted with everything in it")
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(cookie, path="/", secure=secure, httponly=True, samesite="strict")
+        return response
 
     # --- Calendar reminders (R15-R17) ---------------------------------------------------------------------------------
 

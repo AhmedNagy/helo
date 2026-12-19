@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
 import type { Letter, Me, Overview, Person, Summary } from "./types";
 
-const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"] }, model_ready: true, signed_in: true,
+const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"], is_admin: true }, model_ready: true, signed_in: true,
   versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
 
 const LETTER: Letter = {
@@ -59,6 +59,9 @@ beforeEach(() => {
     if (url === "/api/me") return reply(ME);
     if (url === "/api/documents" && method === "GET") return reply(overview);
     if (url === "/api/people") return reply(people);
+    if (url === "/api/calendars") return reply([]);
+    if (url === "/api/me/devices") return reply([]);
+    if (url === "/api/household" && method === "DELETE") return reply({ ok: true });
     if (url === "/api/documents/l1") return reply(LETTER);
     if (url === "/api/documents/l1/answers") return reply({ ok: true });
     return reply({ detail: "Unknown address." }, 404);
@@ -171,5 +174,18 @@ describe("the family app", () => {
     overview.calendars = [{ id: "c", name: "Sam's iPhone", person_id: null, created_at: "2026-12-01T10:00:00Z", last_fetched_at: "2026-12-10T08:00:00Z", stale: true }];
     show("/");
     expect(await screen.findByText(/Your calendar “Sam's iPhone” has not fetched Helo's dates since 10 December 2026/)).toBeInTheDocument();
+  });
+
+  it("deletes the household only once its name is typed, and sends the password along (R23)", async () => {
+    const user = userEvent.setup();
+    show("/settings");
+    const button = await screen.findByRole("button", { name: "Delete the household and everything in it" });
+    expect(button).toBeDisabled();
+    await user.type(screen.getByLabelText("Type the household's name to confirm: Home"), "home");
+    await user.type(screen.getByLabelText("Your password"), "an invented password");
+    expect(button).toBeEnabled();
+    await user.click(button);
+    await waitFor(() => expect(sent.find((s) => s.url === "/api/household")).toMatchObject({
+      method: "DELETE", body: { confirm: "home", password: "an invented password" }, helo: "1" }));
   });
 });

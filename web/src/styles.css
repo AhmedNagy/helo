@@ -186,3 +186,4 @@ dialog.viewer { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100d
 .address { width: 100%; font-size: .875rem; }
 .made { gap: 12px; }
 .reminder-hint { gap: 6px; }
+.danger-zone { border-color: var(--red); }

@@ -68,16 +68,7 @@ def setup(url: str | None = None) -> list[str]:
     url = url or admin_url()
     name, done = _database_of(url), []
     with _connect(_with_database(url, "postgres")) as conn:
-        roles = {r for (r,) in conn.execute("SELECT rolname FROM pg_roles WHERE rolname IN (%s, %s)", [OWNER, APP])}
-        if OWNER not in roles:
-            conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(OWNER)))
-            done.append(f"Created the role {OWNER}, which owns the tables")
-        if APP not in roles:
-            conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION").format(sql.Identifier(APP)))
-            done.append(f"Created the role {APP}, which Helo uses")
-        bypass = conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", [APP]).fetchone()[0]
-        if bypass:
-            raise DatabaseError(f"The role {APP} may bypass row security. Remove that right first.")
+        done += ensure_roles(conn)
         if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone():
             conn.execute(sql.SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8' TEMPLATE template0").format(sql.Identifier(name), sql.Identifier(OWNER)))
             done.append(f"Created the database {name}")
@@ -87,6 +78,21 @@ def setup(url: str | None = None) -> list[str]:
         conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}").format(sql.Identifier(SCHEMA), sql.Identifier(OWNER)))
         conn.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
     done += migrate(url)
+    return done
+
+
+def ensure_roles(conn: psycopg.Connection) -> list[str]:
+    """The owner of the tables, and the role Helo uses, which must never bypass row security."""
+    done = []
+    roles = {r for (r,) in conn.execute("SELECT rolname FROM pg_roles WHERE rolname IN (%s, %s)", [OWNER, APP])}
+    if OWNER not in roles:
+        conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(OWNER)))
+        done.append(f"Created the role {OWNER}, which owns the tables")
+    if APP not in roles:
+        conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION").format(sql.Identifier(APP)))
+        done.append(f"Created the role {APP}, which Helo uses")
+    if conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", [APP]).fetchone()[0]:
+        raise DatabaseError(f"The role {APP} may bypass row security. Remove that right first.")
     return done
 
 

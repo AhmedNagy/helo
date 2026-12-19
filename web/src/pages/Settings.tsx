@@ -8,6 +8,7 @@ import { Segments, useAction, useTitle, useToast } from "../ui";
 import { Account } from "./Account";
 import { People } from "./People";
 import { Reminders } from "./Reminders";
+import { YourData } from "./YourData";
 
 export function Settings() {
   const { t } = useWords();
@@ -54,6 +55,7 @@ export function Settings() {
       <Reminders />
       <People />
       <Account me={me} />
+      <YourData me={me} />
       <dl className="panel facts">
         <div><dt>{t.setup.household}</dt><dd>{me.household}</dd></div>
         <div><dt>{t.setup.person}</dt><dd>{me.user.name}</dd></div>

@@ -149,6 +149,15 @@ class Auth:
             store.log(conn, "user.signout", user=person.user, client=address)
         return bool(gone)
 
+    def confirm(self, person: Person, password: str, *, address: str = "") -> None:
+        """For steps that cannot be undone: the person types their password again. Wrong tries count like signing in."""
+        self.by_address.check(address)
+        with self.db.household(person.household) as conn:
+            stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", [person.user]).fetchone()["password_hash"]
+        if not stored or not _matches(stored, password or ""):
+            self.by_address.failed(address)
+            raise store.Refused("The password is not right.")
+
     def change_password(self, person: Person, current: str, new: str, *, address: str = "") -> None:
         """Needs the current password. Every other device is signed out."""
         with self.db.household(person.household) as conn:

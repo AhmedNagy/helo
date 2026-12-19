@@ -49,6 +49,18 @@ It reads letters in the background with the same model as the workbench. The ter
 
 Add the rest of the family with `uv run helo user add NAME --name "Their name"`, then give each a password. Each person can get reminders in their phone's calendar from the settings.
 
+Make an encrypted backup of everything, ideally onto another drive, and check that it restores:
+
+```bash
+uv run helo backup --to /Volumes/YourDrive/Helo-backups
+```
+
+```bash
+uv run helo backup --check /Volumes/YourDrive/Helo-backups/helo-DATE.helobackup
+```
+
+Keep the passphrase safe: without it, nobody can read a backup.
+
 To bring over the letters of “My letters” from the workbench, run `uv run helo import-letters`. Nothing in the workbench changes. To try the app with the invented samples instead, run `uv run helo import-letters --demo` and `uv run helo serve --as demo`, which opens the Demo household on this computer without signing in.
 
 ## Where to start

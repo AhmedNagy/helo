@@ -64,6 +64,7 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Run the family app with the Demo household | `uv run helo serve --as demo` after `npm run build` in `web/`. This computer only, without signing in |
 | Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173 |
 | Test the interface | `npm test` and `npm run check` in `web/` |
+| Back up, and prove the backup restores | `uv run helo backup --to FOLDER`, then `uv run helo backup --check FILE` (needs `HELO_BACKUP_PASSPHRASE` or asks) |
 
 **AI tools must always pass `--demo`**, and use the Demo household of the family app. Without it, the commands open the owner's private folder or the household with real letters (rule 3).
 

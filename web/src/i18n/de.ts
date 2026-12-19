@@ -290,6 +290,18 @@ export const de: Messages = {
     setUp: "Erinnerungen einrichten",
   },
 
+  data: {
+    title: "Ihre Daten",
+    exportHelp: "Laden Sie jeden Brief des Haushalts so, wie er hinzugefügt wurde, und alles, was Helo darüber weiß, als ZIP-Datei herunter. Sie funktioniert ohne Helo.",
+    export: "Alles herunterladen",
+    deleteTitle: "Den Haushalt löschen",
+    deleteHelp: "Löscht jeden Brief, alles, was Helo gelesen hat, die Personen und ihre Anmeldungen hier auf diesem Computer. Das kann nicht rückgängig gemacht werden. Laden Sie vorher alles herunter, wenn Sie es noch brauchen könnten.",
+    deleteName: (name) => `Geben Sie zur Bestätigung den Namen des Haushalts ein: ${name}`,
+    password: "Ihr Passwort",
+    deleteButton: "Den Haushalt mit allem löschen",
+    deleted: "Der Haushalt wurde gelöscht.",
+  },
+
   setup: {
     title: "Einstellungen",
     appLanguage: "Sprache von Helo",

@@ -145,6 +145,12 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 - **When a calendar stops fetching** (R17), for example because the phone was away from home, the overview says so after two days.
 - Calendar apps fetch about every hour while they can reach Helo, which is in the home Wi-Fi only (D50). Away from home, the dates already fetched stay in the calendar and their alarms still ring.
 
+### Export, deletion and backups
+
+- **Export** (R22, `helo/app/export.py`): one ZIP file with a README, `letters.json`, `people.json`, `calendars.json` and the original files unchanged. Made in the household's own transaction, so nothing of another household can enter it. Only for people who manage the household; no password hashes and no secret addresses ([D66](decisions.md)).
+- **Deleting the household** (R23): `DELETE FROM households` in its own transaction, and every record goes with it through the foreign keys. Then its cache folder. Only for people who manage it, after typing its name and the password.
+- **Backups** (R29, `helo/db/backup.py`, [D67](decisions.md)): `helo backup` runs pg_dump over the whole database and seals it with a passphrase. A small manifest inside records what was saved. `helo backup --check FILE` restores it into a throwaway database, compares every table's rows and the migrations, checks that a connection without a household still sees nothing, and removes the database again. `helo restore FILE` restores into a new database. The passphrase comes from `HELO_BACKUP_PASSPHRASE` or is asked for; without it a backup cannot be read.
+
 ### Choosing models by language
 
 [D57](decisions.md) lets Helo use a different model for each task and language. Not built yet; these are the limits it has to respect:
@@ -172,7 +178,8 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 ### Not yet
 
 - **Passkeys and adding people in the app**: people are added and get passwords with `helo user` on the computer for now.
-- **Search, export, backup**: later steps of Phase 2.
+- **Search** (R18): the last open part of this step.
+- **Backups on another drive, made on a schedule**: `helo backup --to FOLDER` works, but nothing runs it by itself yet.
 - **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 
 ## What exists today

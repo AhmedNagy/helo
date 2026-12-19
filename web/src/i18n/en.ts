@@ -290,6 +290,18 @@ export const en = {
     setUp: "Set up reminders",
   },
 
+  data: {
+    title: "Your data",
+    exportHelp: "Download every letter of the household as it was added, and everything Helo knows about them, in a ZIP file. It works without Helo.",
+    export: "Download everything",
+    deleteTitle: "Delete the household",
+    deleteHelp: "Deletes every letter, everything Helo read, the people and their sign-ins, here on this computer. This cannot be undone. Download everything first if you may need it.",
+    deleteName: (name: string) => `Type the household's name to confirm: ${name}`,
+    password: "Your password",
+    deleteButton: "Delete the household and everything in it",
+    deleted: "The household was deleted.",
+  },
+
   setup: {
     title: "Settings",
     appLanguage: "Language of Helo",

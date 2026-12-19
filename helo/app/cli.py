@@ -5,6 +5,7 @@
     helo serve              the family app on this computer, with the worker that reads letters
     helo serve --network    also for phones in the home Wi-Fi, encrypted
     helo import-letters     move the letters of “My letters” from the workbench
+    helo backup             an encrypted copy of everything, and helo backup --check FILE to prove it restores
     helo status             what is there and what is waiting
 """
 
@@ -16,6 +17,8 @@ import logging
 import socket
 import sys
 import threading
+import time
+from pathlib import Path
 
 from helo.db import Database, DatabaseError, migrate as migrations
 
@@ -67,6 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     move = commands.add_parser("import-letters", help="Move the letters of “My letters” from the workbench's private folder.")
     move.add_argument("--household", help="name or id, if there are several")
     move.add_argument("--demo", action="store_true", help="the invented samples instead, into a household called Demo")
+
+    save = commands.add_parser("backup", help="Save an encrypted copy of every household. Removes copies older than --keep-days.")
+    save.add_argument("--to", type=Path, help="folder for the backups, best on another drive (default: Helo's data folder)")
+    save.add_argument("--keep-days", type=int, default=30, help="delete older backups in that folder; the newest always stays")
+    save.add_argument("--check", type=Path, metavar="FILE", help="instead: restore FILE into a throwaway database and compare it")
+
+    back = commands.add_parser("restore", help="Restore a backup into a new database. The running one is never touched.")
+    back.add_argument("file", type=Path)
+    back.add_argument("--into", help="name of the new database (default: helo_restored_DATE)")
 
     commands.add_parser("status", help="What is there and what is waiting.")
 
@@ -252,8 +264,52 @@ def _status(_) -> None:
     _household(argparse.Namespace(action="list"))
 
 
+def _passphrase(twice: bool) -> str:
+    import getpass as asking
+    import os
+
+    if os.environ.get("HELO_BACKUP_PASSPHRASE"):
+        return os.environ["HELO_BACKUP_PASSPHRASE"]
+    first = asking.getpass("Backup passphrase: ")
+    if twice and asking.getpass("Once more: ") != first:
+        raise DatabaseError("The two passphrases differ.")
+    return first
+
+
+def _backup(args) -> None:
+    from helo.db import backup as module
+
+    if args.check:
+        result = module.check(args.check, _passphrase(False))
+        print(f"Restored the backup of {result['made']} into a throwaway database: {result['counts']['documents']} letters, "
+              f"{result['counts']['households']} households.")
+        if result["problems"]:
+            raise DatabaseError("The restore differs: " + "; ".join(result["problems"]))
+        print("It matches what was saved. The throwaway database is gone again.")
+        return
+    folder = (args.to or Cache().root / "backups").expanduser().resolve()
+    repository = Path(__file__).resolve().parents[2]
+    if folder == repository or repository in folder.parents:
+        raise DatabaseError("Backups hold real letters: choose a folder outside the repository.")
+    path = module.backup(folder, _passphrase(True), keep_days=args.keep_days)
+    print(f"Saved      {path}  ({path.stat().st_size // 1024} KB, encrypted)")
+    print("Keep       the passphrase safe: without it, nobody can read the backup, not even you.")
+    if not args.to:
+        print("Advice     copy backups to another drive too, or use --to with a folder on one.")
+    print(f"Check it   helo backup --check {path}")
+
+
+def _restore(args) -> None:
+    from helo.db import backup as module
+
+    name = args.into or f"helo_restored_{time.strftime('%Y%m%d_%H%M%S')}"
+    manifest = module.restore(args.file, _passphrase(False), name)
+    print(f"Restored the backup of {manifest['made']} into the database {name}. The running database was not touched.")
+    print(f"To use it: HELO_DATABASE=postgresql://helo_app@localhost:5432/{name} HELO_DATABASE_ADMIN=postgresql://localhost:5432/{name} helo serve")
+
+
 COMMANDS = {"setup": _setup, "migrate": _migrate, "household": _household, "user": _user, "serve": _serve, "worker": _worker,
-            "import-letters": _import, "status": _status}
+            "import-letters": _import, "status": _status, "backup": _backup, "restore": _restore}
 
 if __name__ == "__main__":
     sys.exit(main())

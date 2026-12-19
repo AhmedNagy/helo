@@ -3,7 +3,7 @@ import type { Lang } from "./i18n";
 
 export interface Me {
   household: string;
-  user: { name: string; language: Lang; explain_in: Lang[] };
+  user: { name: string; language: Lang; explain_in: Lang[]; is_admin: boolean };
   model_ready: boolean | null;
   signed_in: boolean;
   versions: { pipeline: string; prompt: string };
