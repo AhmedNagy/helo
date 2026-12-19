@@ -60,6 +60,7 @@ beforeEach(() => {
     if (url === "/api/documents" && method === "GET") return reply(overview);
     if (url === "/api/people") return reply(people);
     if (url === "/api/calendars") return reply([]);
+    if (url === "/api/read-again") return reply(method === "POST" ? { queued: 0 } : { letters: 0 });
     if (url.startsWith("/api/search?")) return reply([{ id: "l1", number: 4, title: "", type: "invoice", sender: "Stadtwerke", arrival_date: "2026-12-01",
       added_at: "2026-12-02", done: false, passage: { page: 2, text: "… Jahresabrechnung Strom 2026 …" } }]);
     if (url === "/api/me/devices") return reply([]);

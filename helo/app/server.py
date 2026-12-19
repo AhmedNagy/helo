@@ -268,6 +268,20 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             cache.forget(person.household, UUID(replaces))
         return row
 
+    @app.get("/api/read-again")
+    def how_many_old(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return {"letters": len(store.old_readings(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION)))}
+
+    @app.post("/api/read-again")
+    def read_old_again(person: Person = Depends(who)):
+        """Every open letter that an older Helo read, in one go. Letters marked done stay as they are."""
+        with db.household(person.household) as conn:
+            explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
+            queued = [queue.add(conn, id, "read", usual_reader(), explain_in, person.user)
+                      for id in store.old_readings(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))]
+        return {"queued": sum(q is not None for q in queued)}
+
     @app.get("/api/search")
     def search(q: str = "", type: str = "", start: str = "", end: str = "", person: Person = Depends(who)):
         """R18. The words searched for are never logged: they can say what a letter is about."""

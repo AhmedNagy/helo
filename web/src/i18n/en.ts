@@ -322,6 +322,13 @@ export const en = {
     page: (page: number) => `Page ${page}`,
   },
 
+  better: {
+    title: "Helo reads better now",
+    text: (count: number) => `${count === 1 ? "1 open letter was" : `${count} open letters were`} read by an older Helo. Reading again takes about a minute for each letter. If Helo then reads a date differently, it asks you again.`,
+    button: "Read them again",
+    queued: (count: number) => (count === 1 ? "1 letter will be read again." : `${count} letters will be read again.`),
+  },
+
   setup: {
     title: "Settings",
     appLanguage: "Language of Helo",

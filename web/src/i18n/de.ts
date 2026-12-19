@@ -322,6 +322,13 @@ export const de: Messages = {
     page: (page) => `Seite ${page}`,
   },
 
+  better: {
+    title: "Helo liest jetzt besser",
+    text: (count) => `${count === 1 ? "1 offener Brief wurde" : `${count} offene Briefe wurden`} von einem älteren Helo gelesen. Neu lesen dauert etwa eine Minute pro Brief. Liest Helo dann ein Datum anders, fragt es Sie erneut.`,
+    button: "Neu lesen",
+    queued: (count) => (count === 1 ? "1 Brief wird neu gelesen." : `${count} Briefe werden neu gelesen.`),
+  },
+
   setup: {
     title: "Einstellungen",
     appLanguage: "Sprache von Helo",

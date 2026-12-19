@@ -329,6 +329,13 @@ export const ar: Messages = {
     page: (page) => `الصفحة ${page}`,
   },
 
+  better: {
+    title: "يقرأ Helo الآن أفضل",
+    text: (count) => `قرأ إصدار أقدم من Helo رسائل مفتوحة (عددها ${count}). تستغرق القراءة من جديد دقيقة تقريبًا لكل رسالة. إن قرأ Helo تاريخًا بشكل مختلف، فسيسألك من جديد.`,
+    button: "اقرأها من جديد",
+    queued: (count) => `ستُقرأ من جديد رسائل عددها ${count}.`,
+  },
+
   setup: {
     title: "الإعدادات",
     appLanguage: "لغة Helo",

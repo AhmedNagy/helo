@@ -58,6 +58,8 @@ export const api = {
   forgetDevice: (id: string) => call<{ ok: true }>(`/me/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   password: (current: string, next: string) => call<{ ok: true }>("/me/password", { method: "PUT", json: { current, new: next } }),
   me: () => call<Me>("/me"),
+  oldReadings: () => call<{ letters: number }>("/read-again"),
+  readOldAgain: () => call<{ queued: number }>("/read-again", { method: "POST" }),
   search: (q: string, type: string, start: string, end: string) =>
     call<Found[]>(`/search?${new URLSearchParams({ q, type, start, end })}`),
   deleteHousehold: (confirm: string, password: string) => call<{ ok: true }>("/household", { method: "DELETE", json: { confirm, password } }),

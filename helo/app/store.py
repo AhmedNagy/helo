@@ -484,3 +484,11 @@ def _passage(conn: psycopg.Connection, id: UUID, terms: list[str]) -> dict | Non
             finish = text.rfind(" ", at, finish) if text.rfind(" ", at, finish) > at else finish
         return {"page": page["number"], "text": ("… " if begin else "") + text[begin:finish] + (" …" if finish < len(text) else "")}
     return None
+
+
+def old_readings(conn: psycopg.Connection, usual: str, current: tuple[str, str]) -> list[UUID]:
+    """Open letters whose reading was made by an older Helo, or by another model than the usual one."""
+    return [r["id"] for r in conn.execute(f"""
+        SELECT d.id FROM documents d JOIN LATERAL ({_SHOWN}) r ON true
+         WHERE d.done_at IS NULL AND ((r.pipeline, r.prompt) <> (%(pipeline)s, %(prompt)s) OR r.reader <> %(usual)s)
+         ORDER BY d.number""", {"usual": usual, "pipeline": current[0], "prompt": current[1]})]

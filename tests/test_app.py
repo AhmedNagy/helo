@@ -249,3 +249,14 @@ def test_the_manifest_lets_a_phone_add_helo_to_its_home_screen(db, cache, home, 
     app = create_app(db, cache, acting_as=Person(home[0], home[1], "Home", "home"), port=8400, work=False, readers=lambda: [FAKE], web=web)
     with TestClient(app, base_url="http://localhost:8400") as c:
         assert c.get("/manifest.webmanifest").headers["content-type"].startswith("application/manifest+json")
+
+
+def test_letters_read_by_an_older_helo_can_be_read_again_in_one_go(client, work, db, home):
+    old = add(client).json()["id"]
+    done = add(client, PDF + b"%done").json()["id"]
+    work.run_once(), work.run_once()  # the stand-in reads with pipeline 14 and prompt 1, never the current versions
+    client.patch(f"/api/documents/{done}", json={"done": True})
+    assert client.get("/api/read-again").json() == {"letters": 1}
+    assert client.post("/api/read-again").json() == {"queued": 1}
+    assert client.post("/api/read-again").json() == {"queued": 0}  # already waiting
+    assert [j["document_id"] for j in client.get("/api/documents").json()["jobs"]] == [old]

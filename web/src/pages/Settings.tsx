@@ -7,6 +7,7 @@ import { useMe } from "../queries";
 import { Segments, useAction, useTitle, useToast } from "../ui";
 import { Account } from "./Account";
 import { People } from "./People";
+import { ReadAgain } from "./ReadAgain";
 import { Reminders } from "./Reminders";
 import { YourData } from "./YourData";
 
@@ -52,6 +53,7 @@ export function Settings() {
         </fieldset>
         <p className="small muted">{t.setup.explainHelp}</p>
       </section>
+      <ReadAgain />
       <Reminders />
       <People />
       <Account me={me} />
