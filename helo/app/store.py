@@ -27,23 +27,30 @@ _TITLE = 120
 
 
 class Refused(ValueError):
-    """Something the person can fix. The message is shown as it is."""
+    """Something the person can fix. The message is in English; the app shows its own words for `code` (R25),
+    filled in with `params`, and the English message only for a code it does not know."""
 
     status = 400
+
+    def __init__(self, message: str, code: str = "refused", status: int | None = None, **params):
+        super().__init__(message)
+        self.code, self.params = code, params
+        if status:
+            self.status = status
 
 
 class NotFound(Refused):
     status = 404
 
-    def __init__(self, message: str = "This letter does not exist, or it was deleted."):
-        super().__init__(message)
+    def __init__(self, message: str = "This letter does not exist, or it was deleted.", code: str = "letter_not_found"):
+        super().__init__(message, code)
 
 
 class Duplicate(Refused):
     status = 409
 
     def __init__(self, number: int, id: UUID):
-        super().__init__(f"You already added this letter, as number {number}.")
+        super().__init__(f"You already added this letter, as number {number}.", "duplicate", number=number)
         self.number, self.id = number, id
 
 
@@ -58,15 +65,19 @@ def fingerprint(contents: list[bytes]) -> str:
     return hashlib.sha256(b"".join(hashlib.sha256(c).digest() for c in contents)).hexdigest()
 
 
-def _day(value: Any, name: str, *, past: bool = True) -> date | None:
+_DATE_NAMES = {"arrival": "The arrival date", "envelope": "The date on the envelope", "date": "The date", "first": "The first day", "last": "The last day"}
+
+
+def _day(value: Any, field: str, *, past: bool = True) -> date | None:
+    """`field` names the date in a message: arrival, envelope, date, first or last."""
     if value in (None, ""):
         return None
     try:
         day = value if isinstance(value, date) else date.fromisoformat(str(value))
     except ValueError:
-        raise Refused(f"{name} is not a valid date.") from None
+        raise Refused(f"{_DATE_NAMES[field]} is not a valid date.", "date_invalid", field=field) from None
     if past and day > date.today():
-        raise Refused(f"{name} cannot be in the future.")
+        raise Refused(f"{_DATE_NAMES[field]} cannot be in the future.", "date_future", field=field)
     return day
 
 
@@ -85,17 +96,17 @@ def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: s
     """Keeps the files unchanged (R3), in order (R2). The same letter twice is refused with its number.
     `replaces`: a letter whose photos were too poor (R4). It is deleted once the new one is in, in the same transaction."""
     if not uploads:
-        raise Refused("Choose at least one photo or file.")
+        raise Refused("Choose at least one photo or file.", "no_files")
     if len(uploads) > MAX_FILES:
-        raise Refused(f"A letter can have at most {MAX_FILES} pages or files.")
+        raise Refused(f"A letter can have at most {MAX_FILES} pages or files.", "too_many_files", most=MAX_FILES)
     kinds = [file_kind(u.content[:16]) for u in uploads]
     if None in kinds:
-        raise Refused("Only PDF, JPEG, PNG, HEIC and TIFF files can be added.")
+        raise Refused("Only PDF, JPEG, PNG, HEIC and TIFF files can be added.", "file_kind")
     if any(len(u.content) > MAX_FILE for u in uploads):
-        raise Refused("A file is larger than 40 MB.")
+        raise Refused("A file is larger than 40 MB.", "file_too_large")
     if language not in LANGUAGES:
-        raise Refused("Choose the language of the letter.")
-    arrived, served = _day(arrival_date, "The arrival date"), _day(served_date, "The date on the envelope")
+        raise Refused("Choose the language of the letter.", "letter_language")
+    arrived, served = _day(arrival_date, "arrival"), _day(served_date, "envelope")
     person = _person(conn, concerns)
     old = document(conn, replaces)["id"] if replaces else None
     print_ = fingerprint([u.content for u in uploads])
@@ -126,7 +137,7 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
     """Stores each change with the value before it (R21). Returns the fields that really changed."""
     id = _uuid(id)
     if unknown := set(change) - _FIELDS:
-        raise Refused(f"Cannot change {', '.join(sorted(unknown))}.")
+        raise Refused(f"Cannot change {', '.join(sorted(unknown))}.", "cannot_change")
     now = conn.execute("SELECT title, arrival_date, served_date, done_at IS NOT NULL AS done, concerns FROM documents WHERE id = %s FOR UPDATE",
                        [id]).fetchone()
     if not now:
@@ -135,12 +146,12 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
     if "title" in change:
         new["title"] = str(change["title"] or "").strip()[:_TITLE]
     if "arrival_date" in change:
-        new["arrival_date"] = _day(change["arrival_date"], "The arrival date")
+        new["arrival_date"] = _day(change["arrival_date"], "arrival")
     if "served_date" in change:
-        new["served_date"] = _day(change["served_date"], "The date on the envelope")
+        new["served_date"] = _day(change["served_date"], "envelope")
     if "done" in change:
         if not isinstance(change["done"], bool):
-            raise Refused("Say whether you are done with this letter.")
+            raise Refused("Say whether you are done with this letter.", "done_yes_no")
         new["done"] = change["done"]
     if "concerns" in change:
         new["concerns"] = _person(conn, change["concerns"])
@@ -164,9 +175,9 @@ def _person(conn: psycopg.Connection, value) -> UUID | None:
     try:
         id = value if isinstance(value, UUID) else UUID(str(value))
     except ValueError:
-        raise Refused("This person is not part of the household.") from None
+        raise Refused("This person is not part of the household.", "person_unknown") from None
     if not conn.execute("SELECT 1 FROM people WHERE id = %s", [id]).fetchone():
-        raise Refused("This person is not part of the household.")
+        raise Refused("This person is not part of the household.", "person_unknown")
     return id
 
 
@@ -178,13 +189,13 @@ def people(conn: psycopg.Connection) -> list[dict]:
 def _name(value) -> str:
     name = str(value or "").strip()
     if not 1 <= len(name) <= 120:
-        raise Refused("Give the person a name.")
+        raise Refused("Give the person a name.", "person_name")
     return name
 
 
 def add_person(conn: psycopg.Connection, name, user: UUID | None = None) -> dict:
     if conn.execute("SELECT count(*) AS n FROM people").fetchone()["n"] >= 30:
-        raise Refused("A household can have at most 30 people.")
+        raise Refused("A household can have at most 30 people.", "too_many_people")
     row = conn.execute("INSERT INTO people (name) VALUES (%s) RETURNING id, name", [_name(name)]).fetchone()
     log(conn, "person.add", user=user)
     return row
@@ -192,7 +203,7 @@ def add_person(conn: psycopg.Connection, name, user: UUID | None = None) -> dict
 
 def rename_person(conn: psycopg.Connection, id, name, user: UUID | None = None) -> None:
     if not conn.execute("UPDATE people SET name = %s WHERE id = %s", [_name(name), _person(conn, id)]).rowcount:
-        raise NotFound("This person is not part of the household.")
+        raise NotFound("This person is not part of the household.", "person_unknown")
     log(conn, "person.change", user=user)
 
 
@@ -219,8 +230,8 @@ def answer(conn: psycopg.Connection, id: UUID | str, key: str, day, user: UUID |
     """The date that counts for one deadline, as the person says (R13). None takes the answer back."""
     id = _uuid(id)
     if not KEY.fullmatch(key or "") or not conn.execute("SELECT 1 FROM deadlines WHERE document_id = %s AND key = %s LIMIT 1", [id, key]).fetchone():
-        raise Refused("Helo did not show this date for this letter.")
-    new = _day(day, "The date", past=False)
+        raise Refused("Helo did not show this date for this letter.", "unknown_deadline")
+    new = _day(day, "date", past=False)
     before = conn.execute("SELECT date FROM answers WHERE document_id = %s AND key = %s FOR UPDATE", [id, key]).fetchone()
     old = before["date"] if before else None
     if old == new:
@@ -399,9 +410,9 @@ STALE_DAYS = 2  # R17: a calendar that has not fetched its dates for longer is r
 def add_calendar(conn: psycopg.Connection, user: UUID, name, token_hash: str, person=None) -> dict:
     name = str(name or "").strip()[:80]
     if not name:
-        raise Refused("Give the calendar a name, such as the device it is on.")
+        raise Refused("Give the calendar a name, such as the device it is on.", "calendar_name")
     if conn.execute("SELECT count(*) AS n FROM calendars WHERE user_id = %s", [user]).fetchone()["n"] >= 10:
-        raise Refused("You have ten calendars already. Remove one first.")
+        raise Refused("You have ten calendars already. Remove one first.", "too_many_calendars")
     row = conn.execute("INSERT INTO calendars (user_id, name, person_id, token_hash) VALUES (%s, %s, %s, %s) RETURNING id",
                        [user, name, _person(conn, person), token_hash]).fetchone()
     log(conn, "calendar.add", user=user)
@@ -420,9 +431,9 @@ def remove_calendar(conn: psycopg.Connection, user: UUID, id) -> None:
     try:
         id = UUID(str(id))
     except ValueError:
-        raise NotFound("This calendar does not exist.") from None
+        raise NotFound("This calendar does not exist.", "calendar_not_found") from None
     if not conn.execute("DELETE FROM calendars WHERE id = %s AND user_id = %s", [id, user]).rowcount:
-        raise NotFound("This calendar does not exist.")
+        raise NotFound("This calendar does not exist.", "calendar_not_found")
     log(conn, "calendar.remove", user=user)
 
 
@@ -438,7 +449,7 @@ def search(conn: psycopg.Connection, words: str, usual: str, *, type: str | None
     Each result has a short passage around the first word found, as plain text. Dates filter by arrival, else by adding.
     """
     terms = [t for t in dict.fromkeys(str(words or "").split()) if len(t) >= 2][:8]
-    start, end = _day(start, "The first day", past=False), _day(end, "The last day", past=False)
+    start, end = _day(start, "first", past=False), _day(end, "last", past=False)
     if not terms and not type and not start and not end:
         return []
     conditions, params = [], {"usual": usual, "limit": limit}

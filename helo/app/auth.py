@@ -40,6 +40,8 @@ class Person:
 
 
 class TooMany(Exception):
+    code = "too_many_tries"
+
     def __init__(self, wait: int):
         super().__init__(f"Too many wrong tries. Wait {wait} minutes and try again.")
         self.wait = wait
@@ -73,9 +75,9 @@ class Limiter:
 
 def hash_password(password: str) -> str:
     if len(password) < MIN_PASSWORD:
-        raise store.Refused(f"A password needs at least {MIN_PASSWORD} characters. A short sentence is easy to remember.")
+        raise store.Refused(f"A password needs at least {MIN_PASSWORD} characters. A short sentence is easy to remember.", "password_short", least=MIN_PASSWORD)
     if len(password) > 200:
-        raise store.Refused("This password is too long.")
+        raise store.Refused("This password is too long.", "password_long")
     return _hasher.hash(password)
 
 
@@ -109,7 +111,7 @@ class Auth:
             if found:
                 with self.db.household(found["household"]) as conn:
                     store.log(conn, "user.signin.failed", user=found["user_id"], client=address)
-            raise store.Refused("The name or the password is not right.")
+            raise store.Refused("The name or the password is not right.", "sign_in_wrong")
         self.by_name.forget(login)
         token = secrets.token_urlsafe(32)
         with self.db.household(found["household"]) as conn:
@@ -156,7 +158,7 @@ class Auth:
             stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", [person.user]).fetchone()["password_hash"]
         if not stored or not _matches(stored, password or ""):
             self.by_address.failed(address)
-            raise store.Refused("The password is not right.")
+            raise store.Refused("The password is not right.", "password_wrong")
 
     def change_password(self, person: Person, current: str, new: str, *, address: str = "") -> None:
         """Needs the current password. Every other device is signed out."""
@@ -164,7 +166,7 @@ class Auth:
             stored = conn.execute("SELECT password_hash FROM users WHERE id = %s", [person.user]).fetchone()["password_hash"]
         if not stored or not _matches(stored, current or ""):
             self.by_address.failed(address)
-            raise store.Refused("The current password is not right.")
+            raise store.Refused("The current password is not right.", "password_current_wrong")
         hashed = hash_password(new or "")
         with self.db.household(person.household) as conn:
             conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", [hashed, person.user])

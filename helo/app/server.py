@@ -124,14 +124,14 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
 
     @app.exception_handler(store.Refused)
     async def refused(_, error: store.Refused):
-        body = {"detail": str(error)}
+        body = {"detail": str(error), "code": error.code, "params": error.params}
         if isinstance(error, store.Duplicate):
             body["id"] = str(error.id)
         return JSONResponse(body, error.status)
 
     @app.exception_handler(TooMany)
     async def too_many(_, error: TooMany):
-        return JSONResponse({"detail": str(error)}, 429)
+        return JSONResponse({"detail": str(error), "code": error.code, "params": {"minutes": error.wait}}, 429)
 
     def client(request: Request) -> str:
         return request.client.host if request.client else ""
@@ -141,7 +141,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             return acting_as
         person = auth.person(request.cookies.get(cookie))
         if not person:
-            raise HTTPException(401, "Please sign in.")
+            raise store.Refused("Please sign in.", "sign_in", status=401)
         return person
 
     # --- Signing in -------------------------------------------------------------------------------------------------
@@ -149,7 +149,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
     @app.post("/api/sign-in")
     async def sign_in(request: Request):
         if acting_as:
-            raise store.Refused("This computer is already signed in.")
+            raise store.Refused("This computer is already signed in.", "already_signed_in")
         body = await request.json()
         token, person = auth.sign_in(str(body.get("login") or ""), str(body.get("password") or ""), address=client(request),
                                      device=device_name(request.headers.get("user-agent", "")))
@@ -175,13 +175,13 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
     @app.delete("/api/me/devices/{session}")
     def forget_device(session: UUID, request: Request, person: Person = Depends(who)):
         if not auth.sign_out(person, session, address=client(request)):
-            raise store.NotFound("This device is not signed in.")
+            raise store.NotFound("This device is not signed in.", "device_not_found")
         return {"ok": True}
 
     @app.put("/api/me/password")
     async def password(request: Request, person: Person = Depends(who)):
         if not person.session:
-            raise store.Refused("Sign in first to change the password.")
+            raise store.Refused("Sign in first to change the password.", "sign_in")
         body = await request.json()
         auth.change_password(person, str(body.get("current") or ""), str(body.get("new") or ""), address=client(request))
         return {"ok": True}
@@ -201,12 +201,12 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         change = {}
         if "language" in body:
             if body["language"] not in store.LANGUAGES:
-                raise store.Refused("Choose German, English or Arabic.")
+                raise store.Refused("Choose German, English or Arabic.", "app_language")
             change["language"] = body["language"]
         if "explain_in" in body:
             wanted = body["explain_in"]
             if not isinstance(wanted, list) or not wanted or any(l not in store.LANGUAGES for l in wanted):
-                raise store.Refused("Choose at least one language for the explanation.")
+                raise store.Refused("Choose at least one language for the explanation.", "explain_languages")
             change["explain_in"] = [l for l in store.LANGUAGES if l in wanted]
         with db.household(person.household) as conn:
             for k, v in change.items():
@@ -256,7 +256,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         uploads = [store.Upload(await f.read(), f.filename or "") for f in files]
         if any(mail.looks_like_email(u.content, u.name) for u in uploads):  # R1: the attachments are the letter
             if len(uploads) > 1:
-                raise store.Refused("Add an email on its own, without other files.")
+                raise store.Refused("Add an email on its own, without other files.", "email_alone")
             uploads, sent = mail.letter_of(uploads[0].content)
             arrival_date = arrival_date or (sent.isoformat() if sent else "")
         with db.household(person.household) as conn:
@@ -286,7 +286,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
     def search(q: str = "", type: str = "", start: str = "", end: str = "", person: Person = Depends(who)):
         """R18. The words searched for are never logged: they can say what a letter is about."""
         if len(q) > 200:
-            raise store.Refused("Search for fewer words.")
+            raise store.Refused("Search for fewer words.", "search_long")
         with db.household(person.household) as conn:
             return store.search(conn, q, usual_reader(), type=type or None, start=start or None, end=end or None)
 
@@ -346,11 +346,11 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         body = await request.json()
         language = body.get("language")
         if language not in store.LANGUAGES:
-            raise store.Refused("Choose the language of the explanation.")
+            raise store.Refused("Choose the language of the explanation.", "explain_languages")
         with db.household(person.household) as conn:
             d = store.document(conn, id)
             if not store.newest_reading(conn, d["id"], usual_reader()):
-                raise store.Refused("Let Helo read this letter first.")
+                raise store.Refused("Let Helo read this letter first.", "read_first")
             queued = queue.add(conn, d["id"], "detail", usual_reader(), [language], person.user)
         return {"queued": queued is not None}
 
@@ -373,7 +373,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             load_pages(cache.originals(person.household, d["id"], files), folder)
         path = folder / f"page-{number}.jpg"
         if number < 1 or not path.exists():
-            raise HTTPException(404, "This page does not exist.")
+            raise store.NotFound("This page does not exist.", "page_not_found")
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/documents/{id}/files/{position}")
@@ -382,7 +382,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             d = store.document(conn, id)
             found = next((f for f in store.files(conn, d["id"]) if f["position"] == position), None)
             if not found:
-                raise HTTPException(404, "This file does not exist.")
+                raise store.NotFound("This file does not exist.", "file_not_found")
             store.log(conn, "document.download", user=person.user, document=d["id"], client=client(request))
         types = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png", ".heic": "image/heic", ".tif": "image/tiff"}
         name = f"letter-{d['number']}-{position}{found['kind']}"
@@ -392,7 +392,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
 
     def admin_only(conn, person: Person) -> None:
         if not conn.execute("SELECT is_admin FROM users WHERE id = %s", [person.user]).fetchone()["is_admin"]:
-            raise HTTPException(403, "Only a person who manages the household can do this.")
+            raise store.Refused("Only a person who manages the household can do this.", "managers_only", status=403)
 
     @app.get("/api/export")
     def export_household(request: Request, person: Person = Depends(who)):
@@ -419,7 +419,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             admin_only(conn, person)
             name = conn.execute("SELECT name FROM households").fetchone()["name"]
         if str(body.get("confirm") or "").strip().casefold() != name.strip().casefold():
-            raise store.Refused("Type the household's name exactly as it is shown.")
+            raise store.Refused("Type the household's name exactly as it is shown.", "household_name")
         if person.session:
             auth.confirm(person, str(body.get("password") or ""), address=client(request))
         with db.household(person.household) as conn:

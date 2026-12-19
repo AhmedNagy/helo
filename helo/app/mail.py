@@ -31,7 +31,7 @@ def letter_of(content: bytes) -> tuple[list[Upload], date | None]:
     """The files that make the letter, and the day the email was sent."""
     message = BytesParser(policy=policy.default).parsebytes(content)
     if not isinstance(message, EmailMessage) or not message.keys():
-        raise Refused("This file is not an email that Helo can open.")
+        raise Refused("This file is not an email that Helo can open.", "email_unreadable")
     found: list[Upload] = []
     for part in message.walk():
         if part.is_multipart():
@@ -44,9 +44,9 @@ def letter_of(content: bytes) -> tuple[list[Upload], date | None]:
             continue
         found.append(Upload(payload, part.get_filename() or ""))
     if not found:
-        raise Refused("This email has no letter attached as a PDF or a photo. Helo cannot read the text of an email yet.")
+        raise Refused("This email has no letter attached as a PDF or a photo. Helo cannot read the text of an email yet.", "email_no_letter")
     if len(found) > MAX_FILES:
-        raise Refused(f"This email has more than {MAX_FILES} attachments. Save the letter on its own and add that.")
+        raise Refused(f"This email has more than {MAX_FILES} attachments. Save the letter on its own and add that.", "email_too_many", most=MAX_FILES)
     try:
         sent = parsedate_to_datetime(str(message["date"])).date() if message["date"] else None
     except (TypeError, ValueError):

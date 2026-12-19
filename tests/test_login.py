@@ -63,7 +63,7 @@ def test_signing_in_gives_a_cookie_for_this_address_only(client):
 def test_a_wrong_password_and_an_unknown_name_get_the_same_answer(client):
     wrong, unknown = sign_in(client, password="wrong password"), sign_in(client, login="nobody")
     assert wrong.status_code == unknown.status_code == 400
-    assert wrong.json() == unknown.json() == {"detail": "The name or the password is not right."}
+    assert wrong.json() == unknown.json() == {"detail": "The name or the password is not right.", "code": "sign_in_wrong", "params": {}}
 
 
 def test_many_wrong_tries_must_wait(client):
