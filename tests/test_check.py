@@ -516,3 +516,28 @@ def test_a_card_is_no_case_for_a_lawyer_but_a_letter_is():
     raw = {"type": "identity_document", "sender": "", "recipient": "", "printed_date": "", "amounts": [], "deadlines": [], "request": ""}
     assert check(raw, [page("AUFENTHALTSTITEL\nGültig bis 30.06.2028")], None, None)["help_reasons"] == []
     assert check(raw | {"type": "other"}, [page("Ihr Aufenthaltstitel wird nicht verlängert.")], None, None)["help_reasons"]
+
+
+# Found on 19 December 2026 in a public sample property tax notice: its own date was a placeholder, and Helo took the
+# reference day "auf den 1. Januar 2025" as the printed date, then showed an objection deadline from it as certain.
+PLACEHOLDER = """Finanzamt Musterstadt XX.XX.2022
+Bescheid über den Grundsteuermessbetrag
+Hauptveranlagung auf den 1. Januar 2025
+Die Frist für die Einlegung eines Einspruchs beträgt einen Monat."""
+
+
+def test_a_reference_day_is_not_the_date_of_the_letter():
+    raw = GOOD | {"printed_date": "", "amounts": [], "request": "",
+                  "deadlines": [{"action": "object", "when": "einen Monat", "source_text": "Die Frist für die Einlegung eines Einspruchs beträgt einen Monat."}]}
+    out = run(raw, PLACEHOLDER, arrived=None)
+    printed = next(f for f in out["facts"] if f["kind"] == "printed_date")
+    assert printed["value"] is None and "Which date is printed on the letter?" in out["questions"]
+    assert not any(d["certain"] for d in out["deadlines"])
+
+
+def test_a_date_helo_picked_itself_is_never_certain():
+    raw = GOOD | {"printed_date": "", "amounts": [], "deadlines": []}
+    out = run(raw, "Finanzamt Musterstadt\nKöln, 02.03.2027\nIhr Steuerbescheid für 2026", arrived=None)
+    printed = next(f for f in out["facts"] if f["kind"] == "printed_date")
+    assert printed["value"] == "2027-03-02" and not printed["certain"] and printed["found_by"] == "code"
+    assert out["needs_confirmation"]

@@ -107,6 +107,13 @@ The boxes had been found before, but text recognition had merged many of them wi
 
 - **The date of the letter behind a sentence.** Helo puts a table's amounts back beside their labels, and treated a date printed far right like such an amount. In a public notice it joined the date of the letter to a sentence of the body, so Helo found no date and asked. Now a date joins only a short label of up to eight words, such as "Schulbedarf § 28 Abs.3 SGB II", never a sentence. Of 75 PDFs and 364 photo pages in the samples and test sets, only that notice reads differently. Read again by Qwen, it finds the date with no doubt. The notice still asks for confirmation, because of its deadline.
 
+### Solved on 19 December 2026
+
+Found with 49 public sample notices downloaded that day ([evaluation](evaluation.md#results)).
+
+- **A reference day taken as the date of the letter.** Two property tax notices from tax offices had the letter's own date left as a placeholder (XX.XX.2022). Helo took "Hauptveranlagung auf den 1. Januar 2025" as the printed date and showed an objection deadline counted from it as certain. Now a date after words such as "auf den", "zum", "ab dem", "Stand" or "as of" is not taken as the letter's date, and a date Helo picks itself, because the model named none, is always uncertain. Run again on the saved answers of 231 test letters, 7 change: those two now ask for the date, and five mark a picked date as uncertain. No deadline that was right changed.
+- **A form field beside no line.** A filled-in field far from any printed line, as narrow as one digit, made reading the whole letter fail. It now becomes a line of its own.
+
 ### Not solved
 
 - Round buttons on scans and photos. In fillable PDFs they are read.

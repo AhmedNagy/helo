@@ -258,9 +258,15 @@ _STARTS = re.compile(r"\b(?:nach|seit|ab|after|from|of) (?:\w+ ){0,2}(?:zugang|e
 _NOT_REPORTED = "The model did not report this. Helo found it by searching the text."
 
 
+# Words before a date that make it a reference day, not the day the letter was written: "Hauptveranlagung auf den
+# 1. Januar 2025", "gültig ab dem", "Stand:". Found on 19 December 2026 in a property tax notice whose own date was a placeholder.
+_REFERENCE_DAY = re.compile(r"(?:auf den|zum|ab dem|ab|bis zum|bis|für|vom|seit|stichtag|gültig ab|stand:?|as of|from|until|effective|for)\s*$", re.I)
+
+
 def _first_dates(doc: Document, language: str) -> list:
     top = sum(len(l["text"]) + 1 for l in doc.pages[0].lines[:22]) if doc.pages else 0
-    return find_dates(doc.text[:top], language)
+    text = doc.text[:top]
+    return [d for d in find_dates(text, language) if not _REFERENCE_DAY.search(text[text.rfind("\n", 0, d.start) + 1:d.start])]
 
 
 def check(raw: dict, pages: list[Page], arrived: date | None, served: date | None, look=None) -> dict:
@@ -367,8 +373,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     elif candidates:
         fact = add("printed_date", candidates[0].date.isoformat(), span=(candidates[0].start, candidates[0].end), found_by="code")
         printed = candidates[0].date
-        if len({c.date for c in candidates}) > 1:
-            fact.doubt("The model named no date, so Helo took the first one on the page.")
+        # A guess, also when it is the only date: deadlines counted from it must not look certain (rule 5).
+        fact.doubt("The model named no date, so Helo took the first one on the page.")
         if candidates[0].doubt:
             fact.doubt(candidates[0].doubt)
     elif not card:

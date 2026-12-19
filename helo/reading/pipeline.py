@@ -17,7 +17,7 @@ from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "14"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "15"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
 LOAD_MODEL = "Load the model"
