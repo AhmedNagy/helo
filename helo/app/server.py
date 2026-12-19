@@ -79,6 +79,9 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
 
     @asynccontextmanager
     async def lifespan(_):
+        # Exports left behind when Helo stopped during a download hold a household's letters: away with them.
+        for leftover in (cache.root / "exports").glob("*.zip"):
+            leftover.unlink(missing_ok=True)
         if work:
             threading.Thread(target=Worker(db, cache, readers).run, args=(stop,), daemon=True, name="helo-worker").start()
         yield
@@ -95,8 +98,18 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             return JSONResponse({"detail": "Unknown address."}, 403)
         if request.method not in ("GET", "HEAD") and request.headers.get("x-helo") != "1":
             return JSONResponse({"detail": "Not sent by Helo."}, 403)
-        if int(request.headers.get("content-length") or 0) > MAX_REQUEST:
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and "transfer-encoding" in request.headers:
+            return JSONResponse({"detail": "Send the size of the request."}, 411)  # the size limit below needs it
+        try:
+            size = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            return JSONResponse({"detail": "Unknown size."}, 400)
+        if size > MAX_REQUEST:
             return JSONResponse({"detail": "These files are too large together. Add them in several letters."}, 413)
+        # Nobody signed in: refused before an upload is read. Whether a cookie is genuine is checked afterwards.
+        if (not acting_as and request.method != "GET" and request.url.path.startswith("/api/") and request.url.path != "/api/sign-in"
+                and not request.cookies.get(cookie)):
+            return JSONResponse({"detail": "Please sign in."}, 401)
         response = await call_next(request)
         response.headers.update({
             "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; "

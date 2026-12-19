@@ -88,3 +88,11 @@ def test_deleting_needs_the_name_and_the_password_and_takes_everything(db, cache
         assert left == 0 and conn.execute("SELECT count(*) FROM helo.documents").fetchone()[0] == 1
     with db.household(other) as conn:
         assert store.document(conn, theirs)["number"] == 1
+
+
+def test_exports_left_behind_are_removed_when_helo_starts(db, cache, home):
+    (cache.root / "exports").mkdir(exist_ok=True)
+    (cache.root / "exports" / "left.zip").write_bytes(b"letters")
+    with TestClient(create_app(db, cache, port=8400, work=False, readers=lambda: []), base_url="http://localhost:8400"):
+        pass
+    assert not (cache.root / "exports" / "left.zip").exists()

@@ -214,3 +214,11 @@ def test_the_setup_page_offers_only_the_certificate(tmp_path):
         assert c.get("/helo.crt").content == der
         moved = c.get("/api/documents", follow_redirects=False)
         assert moved.status_code == 308 and moved.headers["location"] == "https://helo.local:8400"
+
+
+def test_nobody_signed_in_cannot_send_an_upload(client):
+    refused = client.post("/api/documents", files=[("files", ("a.pdf", b"%PDF-1.4" + b"x" * 1000, "application/pdf"))], data={"language": "de"})
+    assert refused.status_code == 401
+    chunked = client.post("/api/documents", content=iter([b"x" * 10]), headers={"content-type": "multipart/form-data; boundary=x"})
+    assert chunked.status_code == 411
+    assert client.post("/api/sign-in", json={"login": "sam", "password": "wrong password"}).status_code == 400  # signing in still works
