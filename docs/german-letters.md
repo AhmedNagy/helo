@@ -48,6 +48,7 @@ They live in `helo/deadlines/rules.py`. Change both together.
 | Court payment order (Mahnbescheid) | Objection (Widerspruch) | 2 weeks | Service | [ZPO § 692](https://www.gesetze-im-internet.de/zpo/__692.html) |
 | Enforcement order (Vollstreckungsbescheid) | Objection (Einspruch) | 2 weeks | Service | [EU e-Justice](https://e-justice.europa.eu/pdf-export/2082_de) |
 | The same two orders from a **labour court** | Objection | **1 week** | Service | [ArbGG § 46a (3)](https://www.gesetze-im-internet.de/arbgg/__46a.html), [Bayernportal](https://www.bayernportal.de/dokumente/leistung/37441499635) |
+| Fine notice (Bußgeldbescheid), an official decision that says so | Objection (Einspruch) | 2 weeks; an end on a weekend or holiday moves to the next working day | Service | [OWiG § 67 (1)](https://www.gesetze-im-internet.de/owig_1968/__67.html), with [§ 46 (1)](https://www.gesetze-im-internet.de/owig_1968/__46.html) and [StPO § 43](https://www.gesetze-im-internet.de/stpo/__43.html), checked 19 December 2026 |
 | Insurance premium increase without better cover | Right to cancel | 1 month | Arrival | [VVG § 40](https://www.gesetze-im-internet.de/vvg_2008/__40.html) |
 | Request to agree to a rent increase (Mieterhöhung) | Agree or not | End of the 2nd calendar month after arrival | Arrival | [BGB § 558b](https://www.gesetze-im-internet.de/bgb/__558b.html) |
 
@@ -96,6 +97,7 @@ Use these as first tests. All assume nationwide public holidays only.
 | Premium increase arrived Sat 30 Jan 2027 | February has no 30th, so Sun 28 Feb, then next working day | **Mon 1 Mar 2027** |
 | Mahnbescheid served Fri 5 Feb 2027 | Plus 2 weeks | **Fri 19 Feb 2027** |
 | The same from a labour court | Plus 1 week | **Fri 12 Feb 2027** |
+| Fine notice served Sat 6 Feb 2027 | Plus 2 weeks is Sat 20 Feb, then next working day | **Mon 22 Feb 2027** |
 
 The third example relies on the weekend rule covering this kind of notice, which is to be reviewed. Until then Helo shows **Sun 28 Feb** as uncertain and names 1 March as the other possibility, because the earlier date comes first.
 

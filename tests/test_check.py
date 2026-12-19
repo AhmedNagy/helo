@@ -567,3 +567,20 @@ def test_a_day_without_due_wording_anywhere_stays_uncertain():
                   "deadlines": [{"action": "reply", "when": "am 15.05.2025", "source_text": "Wir haben Ihre Unterlagen am 15.05.2025 erhalten."}]}
     out = run(raw, text, arrived=date(2025, 4, 14))
     assert not any(d["certain"] for d in out["deadlines"] if d["date"] == "2025-05-15")
+
+
+FINE = """Stadt Musterstadt Bußgeldstelle
+Musterstadt, 03.02.2027
+Bußgeldbescheid
+Gegen Sie wird eine Geldbuße von 70,00 EUR festgesetzt.
+Rechtsbehelfsbelehrung:
+Dieser Bußgeldbescheid wird rechtskräftig und vollstreckbar, wenn Sie nicht innerhalb von zwei Wochen nach seiner Zustellung Einspruch einlegen."""
+
+
+def test_a_fine_notice_has_two_weeks_from_service():
+    raw = GOOD | {"type": "official_decision", "sender": "Stadt Musterstadt", "printed_date": "03.02.2027", "request": "",
+                  "amounts": [], "deadlines": [{"action": "object", "when": "innerhalb von zwei Wochen nach seiner Zustellung",
+                                                "source_text": "wenn Sie nicht innerhalb von zwei Wochen nach seiner Zustellung Einspruch einlegen"}]}
+    out = run(raw, FINE, arrived=date(2027, 2, 8), served=date(2027, 2, 8))
+    [objection] = [d for d in out["deadlines"] if d["action"] == "object"]
+    assert (objection["date"], objection["certain"], objection["rule"]) == ("2027-02-22", True, "fine_notice_objection")

@@ -44,6 +44,10 @@ RULES: dict[str, Rule] = {
              "https://e-justice.europa.eu/pdf-export/2082_de"),
         Rule("labour_court_order", "Either order from a labour court (Arbeitsgericht)", "object", 1, "weeks", "service", True,
              "https://www.gesetze-im-internet.de/arbgg/__46a.html"),
+        # Weeks end on the same weekday, and a Saturday, Sunday or holiday moves the end to the next working day:
+        # OWiG § 46 (1) applies the StPO, whose § 43 says so.
+        Rule("fine_notice_objection", "Fine notice (Bußgeldbescheid)", "object", 2, "weeks", "service", True,
+             "https://www.gesetze-im-internet.de/owig_1968/__67.html", checked="2026-12-19"),
         Rule("insurance_increase", "Insurance premium increase (Beitragserhöhung)", "cancel", 1, "months", "arrival", None,
              "https://www.gesetze-im-internet.de/vvg_2008/__40.html"),
         Rule("rent_increase", "Request to agree to a rent increase (Mieterhöhung)", "agree", 2, "calendar_months", "arrival", False,

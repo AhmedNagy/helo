@@ -89,11 +89,14 @@ def _merge(a: Deadline, b: Deadline, rule_id: str | None) -> Deadline:
     return merged
 
 
-def deadlines_for_letter(letter_type: str, dates: Dates, stated: list[Stated], *, labour_court: bool = False,
+def deadlines_for_letter(letter_type: str, dates: Dates, stated: list[Stated], *, labour_court: bool = False, fine: bool = False,
                          type_doubts: tuple[str, ...] = ()) -> list[Deadline]:
+    """`fine`: the official decision is a fine notice (Bußgeldbescheid), which has two weeks from service (OWiG § 67)."""
     rule_id = RULE_FOR_TYPE.get(letter_type)
     if rule_id and labour_court and letter_type in ("court_payment_order", "enforcement_order"):
         rule_id = "labour_court_order"
+    if fine and letter_type == "official_decision":
+        rule_id = "fine_notice_objection"
     rule = RULES[rule_id] if rule_id else None
     found = [_from_letter(s, dates, rule) for s in stated]
 

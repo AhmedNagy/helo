@@ -679,7 +679,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 stated[:] = [replace(s, doubts=tuple(f.reasons)) if s.fact == f.id else s for s in stated]
 
     labour = "arbeitsgericht" in lower
-    deadlines = deadlines_for_letter(letter_type, Dates(printed, posted, arrived, served), stated, labour_court=labour,
+    fine = "bußgeldbescheid" in lower and "einspruch" in lower  # the decision itself, not a hearing that announces one
+    deadlines = deadlines_for_letter(letter_type, Dates(printed, posted, arrived, served), stated, labour_court=labour, fine=fine,
                                      type_doubts=type_doubts)
     # The letter's wording and the documented rule lead to the same day: two independent routes, so nothing is left to ask.
     for d in deadlines:

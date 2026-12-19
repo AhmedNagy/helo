@@ -188,3 +188,31 @@ def test_a_tax_notice_that_never_mentions_an_objection_is_uncertain():
     assert {d.action for d in both} == {"object", "sue"}  # naming the court hides nothing
     [named] = deadlines_for_letter("tax_notice", TAX, [Stated("object", number=1, unit="months", starts_with="notification")])
     assert named.outcome.certain
+
+
+# --- Fine notice (Bußgeldbescheid): two weeks from service, OWiG § 67 (1), § 46 (1) with StPO § 43. Checked 19 Dec 2026 ---
+
+@pytest.mark.parametrize("served,expected", [
+    (date(2027, 2, 8), date(2027, 2, 22)),     # Monday to Monday
+    (date(2027, 2, 6), date(2027, 2, 22)),     # served on a Saturday: ends on Saturday 20 Feb, moves to Monday
+    (date(2027, 12, 11), date(2027, 12, 27)),  # ends on Christmas Day, then a Sunday: Monday 27 Dec
+    (date(2027, 1, 22), date(2027, 2, 5)),     # across a month end
+    (date(2026, 12, 24), date(2027, 1, 7)),    # across the year, past New Year's Day
+])
+def test_fine_notice(served, expected):
+    out = run("fine_notice_objection", served=served)
+    assert (out.date, out.certain) == (expected, True)
+
+
+def test_fine_notice_without_the_envelope_date_asks_and_uses_the_earlier_date():
+    out = run("fine_notice_objection", printed=date(2027, 2, 8), arrived=date(2027, 2, 11))
+    assert out.date == date(2027, 2, 25) and not out.certain
+    assert "Which date is written on the envelope (Zustellung)?" in out.questions
+
+
+def test_an_official_decision_is_a_fine_notice_only_when_it_says_so():
+    served = Dates(served=date(2027, 2, 8))
+    [fine] = deadlines_for_letter("official_decision", served, [Stated("object", number=2, unit="weeks", starts_with="service")], fine=True)
+    assert (fine.outcome.date, fine.rule, fine.outcome.certain) == (date(2027, 2, 22), "fine_notice_objection", True)
+    [other] = deadlines_for_letter("court_payment_order", served, [], fine=True)
+    assert other.rule == "court_payment_order"
