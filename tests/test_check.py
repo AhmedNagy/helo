@@ -618,3 +618,10 @@ def test_a_later_letters_period_that_only_helos_search_found_is_no_deadline():
                         "source_text": "we don't receive the amount due within 30 days from the date of this notice"}]), LEVY, arrived=date(2019, 2, 3))
     assert any(d["date"] == "2019-02-28" for d in out["deadlines"])  # the letter's own period
     assert not any(d["date"] == "2019-02-08" for d in out["deadlines"])  # the later letter's, which the model left out too
+
+
+def test_a_reminder_that_is_no_german_decision_stays_a_reminder():
+    text = "Internal Revenue Service\nNotice date January 28, 2019\nReminder of balance due\nAmount due: $9,533.53\nPay by February 19, 2019."
+    out = run(english([]) | {"type": "tax_notice"}, text, arrived=date(2019, 2, 1))
+    assert out["type"] == "payment_reminder"  # not tax_notice, whose German objection rule must not apply
+    assert not any(d["rule"] for d in out["deadlines"])

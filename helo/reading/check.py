@@ -182,6 +182,7 @@ _TYPE_WORDS = [
 _STRICT_TYPES = {name for name, _ in _TYPE_WORDS}
 # Without any of these words, a letter from an office is not a decision. It may only ask for documents.
 _DECISION = re.compile(r"bescheid|einspruch|widerspruch|rechtsbehelf|\bverfügung|\bklage\b")
+_REMINDER = re.compile(r"\breminder\b|\bfinal notice\b|past due|zahlungserinnerung|\bmahnung\b|تذكير", re.I)
 
 _HELP = [
     (r"mahnbescheid(?=.*gericht)|vollstreckungsbescheid|amtsgericht|arbeitsgericht|landgericht|klageschrift", "It involves a court."),
@@ -346,7 +347,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
         type_doubts = (f"The model took this for “{TYPES[letter_type]}”, but the usual wording is missing.",)
         if letter_type in ("insurance_increase", "rent_increase") or (letter_type in ("tax_notice", "official_decision") and not _DECISION.search(lower)):
             # Without the wording there is no reason to apply the rule. For courts and offices Helo stays careful.
-            letter_type, type_doubts = "other", ()
+            # A letter that calls itself a reminder is one, such as a US tax office's "Reminder of balance due".
+            letter_type, type_doubts = ("payment_reminder" if _REMINDER.search(lower) else "other"), ()
     kind_fact = Fact(0, "type", letter_type, reasons=list(type_doubts), certain=not type_doubts, found_by="words" if kinds else "model")
     facts.append(kind_fact)
 
