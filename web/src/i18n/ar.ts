@@ -1,5 +1,5 @@
 // كلمات التطبيق بالعربية. المفاتيح نفسها كما في en.ts.
-import type { Messages } from "./en";
+import { field, type Messages } from "./en";
 
 const rules = new Intl.PluralRules("ar");
 type Forms = { one: string; two: string; few: string; many: string; other: string };
@@ -334,6 +334,48 @@ export const ar: Messages = {
     text: (count) => `قرأ إصدار أقدم من Helo رسائل مفتوحة (عددها ${count}). تستغرق القراءة من جديد دقيقة تقريبًا لكل رسالة. إن قرأ Helo تاريخًا بشكل مختلف، فسيسألك من جديد.`,
     button: "اقرأها من جديد",
     queued: (count) => `ستُقرأ من جديد رسائل عددها ${count}.`,
+  },
+
+  errors: {
+    letter_not_found: "هذه الرسالة غير موجودة، أو حُذفت.",
+    duplicate: (p) => `لقد أضفت هذه الرسالة من قبل، برقم ${p.number}.`,
+    date_invalid: (p) => `${field(p, "ar")} ليس تاريخًا صالحًا.`,
+    date_future: (p) => `${field(p, "ar")} لا يمكن أن يكون في المستقبل.`,
+    no_files: "اختر صورة أو ملفًا واحدًا على الأقل.",
+    too_many_files: (p) => `يمكن أن تكون للرسالة ${p.most} صفحة أو ملفًا على الأكثر.`,
+    file_kind: "يمكن إضافة ملفات PDF وJPEG وPNG وHEIC وTIFF فقط.",
+    file_too_large: "أحد الملفات أكبر من 40 ميغابايت.",
+    letter_language: "اختر لغة الرسالة.",
+    cannot_change: "لا يمكن تغيير ذلك.",
+    done_yes_no: "قل إن كنت قد انتهيت من هذه الرسالة.",
+    person_unknown: "هذا الشخص ليس من أهل المنزل.",
+    person_name: "أعطِ الشخص اسمًا.",
+    too_many_people: "يمكن أن يكون في المنزل 30 شخصًا على الأكثر.",
+    unknown_deadline: "لم يعرض Helo هذا التاريخ لهذه الرسالة.",
+    calendar_name: "أعطِ التقويم اسمًا، مثل الجهاز الذي هو عليه.",
+    too_many_calendars: "لديك عشرة تقويمات بالفعل. احذف واحدًا أولًا.",
+    calendar_not_found: "هذا التقويم غير موجود.",
+    too_many_tries: (p) => `محاولات خاطئة كثيرة. انتظر ${p.minutes} دقيقة ثم حاول مرة أخرى.`,
+    password_short: (p) => `تحتاج كلمة المرور إلى ${p.least} أحرف على الأقل. الجملة القصيرة سهلة التذكّر.`,
+    password_long: "كلمة المرور هذه طويلة جدًا.",
+    sign_in_wrong: "الاسم أو كلمة المرور غير صحيحة.",
+    password_wrong: "كلمة المرور غير صحيحة.",
+    password_current_wrong: "كلمة المرور الحالية غير صحيحة.",
+    email_unreadable: "هذا الملف ليس بريدًا إلكترونيًا يستطيع Helo فتحه.",
+    email_no_letter: "لا توجد في هذا البريد رسالة مرفقة كملف PDF أو صورة. لا يستطيع Helo قراءة نص البريد بعد.",
+    email_too_many: (p) => `في هذا البريد أكثر من ${p.most} مرفقًا. احفظ الرسالة وحدها وأضفها.`,
+    email_alone: "أضف البريد الإلكتروني وحده، دون ملفات أخرى.",
+    sign_in: "يُرجى تسجيل الدخول.",
+    already_signed_in: "هذا الحاسوب مسجّل الدخول بالفعل.",
+    device_not_found: "هذا الجهاز غير مسجّل الدخول.",
+    app_language: "اختر الألمانية أو الإنجليزية أو العربية.",
+    explain_languages: "اختر لغة واحدة على الأقل للشرح.",
+    search_long: "ابحث بكلمات أقل.",
+    read_first: "دع Helo يقرأ هذه الرسالة أولًا.",
+    page_not_found: "هذه الصفحة غير موجودة.",
+    file_not_found: "هذا الملف غير موجود.",
+    managers_only: "لا يستطيع ذلك إلا من يدير المنزل.",
+    household_name: "اكتب اسم المنزل تمامًا كما يظهر.",
   },
 
   setup: {

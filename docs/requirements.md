@@ -56,7 +56,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 - **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026. Choosing a model ([D58](decisions.md)) happens in the settings only, where models are named.
 - **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
-- **R25** The interface works in German, English and Arabic, including right-to-left layout.
+- **R25** The interface works in German, English and Arabic, including right-to-left layout. Since 19 December 2026 also the messages when something is refused, such as a wrong password or a file that is too large: the server sends a code, and a test checks that each has words in all three languages.
 - **R26** It is usable on a phone browser. The family app can be added to the home screen like an app, and shows how far an upload has got.
 - **R27** Text has sufficient contrast and works with screen readers. Checked on 19 December 2026 on the overview, a letter, adding a letter and the settings, in light and dark: every text meets WCAG AA contrast, every control has a name, every picture a description. Not yet tried with VoiceOver.
 - **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).

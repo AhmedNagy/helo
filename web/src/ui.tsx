@@ -77,8 +77,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const useToast = () => useContext(ToastContext);
 
 export function problem(error: unknown, t: Messages): string {
-  if (error instanceof ApiError) return error.status === 0 ? t.offline : error.message || t.failed;
-  return t.failed;
+  if (!(error instanceof ApiError)) return t.failed;
+  if (error.status === 0) return t.offline;
+  const words = error.code ? t.errors[error.code] : undefined;
+  if (typeof words === "function") return words(error.params);
+  return words ?? (error.message || t.failed);  // a message the app has no words for: the server's English
 }
 
 /** Runs an action, and shows what went wrong instead of failing silently. */

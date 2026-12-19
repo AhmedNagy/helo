@@ -6,9 +6,17 @@ import type { Calendar, Device, Found, Letter, Me, Overview, Person } from "./ty
 export const SIGNED_OUT = "helo:signed-out";
 
 export class ApiError extends Error {
-  /** status 0: the server could not be reached. */
+  /** status 0: the server could not be reached. `code` and `params` let the app say it in its own words (R25). */
   constructor(message: string, readonly status: number, readonly body: Record<string, unknown> = {}) {
     super(message);
+  }
+
+  get code(): string | undefined {
+    return typeof this.body.code === "string" ? this.body.code : undefined;
+  }
+
+  get params(): Record<string, unknown> {
+    return (this.body.params && typeof this.body.params === "object" ? this.body.params : {}) as Record<string, unknown>;
   }
 }
 

@@ -1,5 +1,5 @@
 // Die Wörter der App auf Deutsch. Gleiche Schlüssel wie en.ts.
-import type { Messages } from "./en";
+import { field, type Messages } from "./en";
 
 const n = (count: number, one: string, other: string) => `${count} ${count === 1 ? one : other}`;
 
@@ -327,6 +327,48 @@ export const de: Messages = {
     text: (count) => `${count === 1 ? "1 offener Brief wurde" : `${count} offene Briefe wurden`} von einem älteren Helo gelesen. Neu lesen dauert etwa eine Minute pro Brief. Liest Helo dann ein Datum anders, fragt es Sie erneut.`,
     button: "Neu lesen",
     queued: (count) => (count === 1 ? "1 Brief wird neu gelesen." : `${count} Briefe werden neu gelesen.`),
+  },
+
+  errors: {
+    letter_not_found: "Diesen Brief gibt es nicht, oder er wurde gelöscht.",
+    duplicate: (p) => `Diesen Brief haben Sie schon hinzugefügt, als Nummer ${p.number}.`,
+    date_invalid: (p) => `${field(p, "de")} ist kein gültiges Datum.`,
+    date_future: (p) => `${field(p, "de")} kann nicht in der Zukunft liegen.`,
+    no_files: "Wählen Sie mindestens ein Foto oder eine Datei.",
+    too_many_files: (p) => `Ein Brief kann höchstens ${p.most} Seiten oder Dateien haben.`,
+    file_kind: "Nur PDF-, JPEG-, PNG-, HEIC- und TIFF-Dateien können hinzugefügt werden.",
+    file_too_large: "Eine Datei ist größer als 40 MB.",
+    letter_language: "Wählen Sie die Sprache des Briefs.",
+    cannot_change: "Das kann nicht geändert werden.",
+    done_yes_no: "Sagen Sie, ob Sie mit diesem Brief fertig sind.",
+    person_unknown: "Diese Person gehört nicht zum Haushalt.",
+    person_name: "Geben Sie der Person einen Namen.",
+    too_many_people: "Ein Haushalt kann höchstens 30 Personen haben.",
+    unknown_deadline: "Helo hat dieses Datum für diesen Brief nicht gezeigt.",
+    calendar_name: "Geben Sie dem Kalender einen Namen, zum Beispiel das Gerät, auf dem er ist.",
+    too_many_calendars: "Sie haben schon zehn Kalender. Entfernen Sie zuerst einen.",
+    calendar_not_found: "Diesen Kalender gibt es nicht.",
+    too_many_tries: (p) => `Zu viele falsche Versuche. Warten Sie ${p.minutes} Minuten und versuchen Sie es dann noch einmal.`,
+    password_short: (p) => `Ein Passwort braucht mindestens ${p.least} Zeichen. Ein kurzer Satz ist leicht zu merken.`,
+    password_long: "Dieses Passwort ist zu lang.",
+    sign_in_wrong: "Der Name oder das Passwort stimmt nicht.",
+    password_wrong: "Das Passwort stimmt nicht.",
+    password_current_wrong: "Das aktuelle Passwort stimmt nicht.",
+    email_unreadable: "Diese Datei ist keine E-Mail, die Helo öffnen kann.",
+    email_no_letter: "An dieser E-Mail hängt kein Brief als PDF oder Foto. Den Text einer E-Mail kann Helo noch nicht lesen.",
+    email_too_many: (p) => `Diese E-Mail hat mehr als ${p.most} Anhänge. Speichern Sie den Brief einzeln und fügen Sie ihn hinzu.`,
+    email_alone: "Fügen Sie eine E-Mail allein hinzu, ohne andere Dateien.",
+    sign_in: "Bitte melden Sie sich an.",
+    already_signed_in: "Dieser Computer ist schon angemeldet.",
+    device_not_found: "Dieses Gerät ist nicht angemeldet.",
+    app_language: "Wählen Sie Deutsch, Englisch oder Arabisch.",
+    explain_languages: "Wählen Sie mindestens eine Sprache für die Erklärung.",
+    search_long: "Suchen Sie nach weniger Wörtern.",
+    read_first: "Lassen Sie Helo diesen Brief zuerst lesen.",
+    page_not_found: "Diese Seite gibt es nicht.",
+    file_not_found: "Diese Datei gibt es nicht.",
+    managers_only: "Das kann nur eine Person, die den Haushalt verwaltet.",
+    household_name: "Geben Sie den Namen des Haushalts genau so ein, wie er gezeigt wird.",
   },
 
   setup: {

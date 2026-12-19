@@ -1,6 +1,15 @@
 // The app's own words in English. de.ts and ar.ts must have the same keys: TypeScript checks it.
 // Neutral wording: Helo says what a letter makes possible or asks for, never what somebody should choose (rule 10).
 
+type Params = Record<string, unknown>;
+const FIELDS: Record<string, Record<string, string>> = {
+  en: { arrival: "The arrival date", envelope: "The date on the envelope", date: "The date", first: "The first day", last: "The last day" },
+  de: { arrival: "Das Ankunftsdatum", envelope: "Das Datum auf dem Umschlag", date: "Das Datum", first: "Der erste Tag", last: "Der letzte Tag" },
+  ar: { arrival: "تاريخ الوصول", envelope: "التاريخ على الظرف", date: "التاريخ", first: "اليوم الأول", last: "اليوم الأخير" },
+};
+/** The name of the date a message is about, in the language of the app. */
+export const field = (p: Params, lang: string) => FIELDS[lang]?.[String(p.field)] ?? FIELDS[lang]!.date!;
+
 const n = (count: number, one: string, other: string) => `${count} ${count === 1 ? one : other}`;
 
 export const en = {
@@ -328,6 +337,48 @@ export const en = {
     button: "Read them again",
     queued: (count: number) => (count === 1 ? "1 letter will be read again." : `${count} letters will be read again.`),
   },
+
+  errors: {
+    letter_not_found: "This letter does not exist, or it was deleted.",
+    duplicate: (p: Params) => `You already added this letter, as number ${p.number}.`,
+    date_invalid: (p: Params) => `${field(p, "en")} is not a valid date.`,
+    date_future: (p: Params) => `${field(p, "en")} cannot be in the future.`,
+    no_files: "Choose at least one photo or file.",
+    too_many_files: (p: Params) => `A letter can have at most ${p.most} pages or files.`,
+    file_kind: "Only PDF, JPEG, PNG, HEIC and TIFF files can be added.",
+    file_too_large: "A file is larger than 40 MB.",
+    letter_language: "Choose the language of the letter.",
+    cannot_change: "This cannot be changed.",
+    done_yes_no: "Say whether you are done with this letter.",
+    person_unknown: "This person is not part of the household.",
+    person_name: "Give the person a name.",
+    too_many_people: "A household can have at most 30 people.",
+    unknown_deadline: "Helo did not show this date for this letter.",
+    calendar_name: "Give the calendar a name, such as the device it is on.",
+    too_many_calendars: "You have ten calendars already. Remove one first.",
+    calendar_not_found: "This calendar does not exist.",
+    too_many_tries: (p: Params) => `Too many wrong tries. Wait ${p.minutes} minutes and try again.`,
+    password_short: (p: Params) => `A password needs at least ${p.least} characters. A short sentence is easy to remember.`,
+    password_long: "This password is too long.",
+    sign_in_wrong: "The name or the password is not right.",
+    password_wrong: "The password is not right.",
+    password_current_wrong: "The current password is not right.",
+    email_unreadable: "This file is not an email that Helo can open.",
+    email_no_letter: "This email has no letter attached as a PDF or a photo. Helo cannot read the text of an email yet.",
+    email_too_many: (p: Params) => `This email has more than ${p.most} attachments. Save the letter on its own and add that.`,
+    email_alone: "Add an email on its own, without other files.",
+    sign_in: "Please sign in.",
+    already_signed_in: "This computer is already signed in.",
+    device_not_found: "This device is not signed in.",
+    app_language: "Choose German, English or Arabic.",
+    explain_languages: "Choose at least one language for the explanation.",
+    search_long: "Search for fewer words.",
+    read_first: "Let Helo read this letter first.",
+    page_not_found: "This page does not exist.",
+    file_not_found: "This file does not exist.",
+    managers_only: "Only a person who manages the household can do this.",
+    household_name: "Type the household's name exactly as it is shown.",
+  } as Record<string, string | ((p: Params) => string)>,
 
   setup: {
     title: "Settings",

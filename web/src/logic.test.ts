@@ -80,3 +80,16 @@ describe("the words", () => {
     expect(ar.home.later(5)).toBe("5 تواريخ بعد أكثر من أربعة أشهر");
   });
 });
+
+describe("refusals from the server (R25)", () => {
+  it("are said in the app's language, with their values, and fall back to the server's words", async () => {
+    const { ApiError } = await import("./api");
+    const { problem } = await import("./ui");
+    expect(problem(new ApiError("You already added this letter, as number 3.", 409, { code: "duplicate", params: { number: 3 } }), de))
+      .toBe("Diesen Brief haben Sie schon hinzugefügt, als Nummer 3.");
+    expect(problem(new ApiError("The arrival date cannot be in the future.", 400, { code: "date_future", params: { field: "arrival" } }), ar))
+      .toBe("تاريخ الوصول لا يمكن أن يكون في المستقبل.");
+    expect(problem(new ApiError("Something new.", 400, { code: "not_known_yet" }), de)).toBe("Something new.");
+    expect(problem(new ApiError("", 0), de)).toBe(de.offline);
+  });
+});
