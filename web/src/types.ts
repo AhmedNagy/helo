@@ -56,6 +56,17 @@ export interface Overview {
   documents: Summary[];
   jobs: Job[];
   model_ready: boolean | null;
+  calendars: Calendar[];
+}
+
+/** A calendar subscription of the person (R15-R17). */
+export interface Calendar {
+  id: string;
+  name: string;
+  person_id: string | null;
+  created_at: string;
+  last_fetched_at: string | null;
+  stale: boolean;
 }
 
 /** A place in the letter: page number and boxes from 0 to 1 as [x, y, width, height]. */

@@ -1,6 +1,6 @@
 // The one way to talk to Helo's server. Every change carries X-Helo, which other websites cannot send.
 import type { Lang } from "./i18n";
-import type { Device, Letter, Me, Overview, Person } from "./types";
+import type { Calendar, Device, Letter, Me, Overview, Person } from "./types";
 
 /** Sent when the server says nobody is signed in, so the app shows the sign-in screen. */
 export const SIGNED_OUT = "helo:signed-out";
@@ -58,6 +58,9 @@ export const api = {
   forgetDevice: (id: string) => call<{ ok: true }>(`/me/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   password: (current: string, next: string) => call<{ ok: true }>("/me/password", { method: "PUT", json: { current, new: next } }),
   me: () => call<Me>("/me"),
+  calendars: () => call<Calendar[]>("/calendars"),
+  addCalendar: (name: string, person: string | null) => call<{ id: string; url: string; webcal: string }>("/calendars", { method: "POST", json: { name, person } }),
+  removeCalendar: (id: string) => call<{ ok: true }>(`/calendars/${encodeURIComponent(id)}`, { method: "DELETE" }),
   setMe: (change: { language?: Lang; explain_in?: Lang[] }) => call<{ ok: true }>("/me", { method: "PATCH", json: change }),
   overview: () => call<Overview>("/documents"),
   letter: (id: string) => call<Letter>(`/documents/${encodeURIComponent(id)}`),

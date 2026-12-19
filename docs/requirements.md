@@ -33,10 +33,10 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
 - **R13** The user confirms every critical deadline. (On the simple page since 17 December 2026, without reminders.) Until then it is shown as unconfirmed, but reminders are still sent.
 - **R14** If two dates are possible, the earlier one is used and the reason is shown.
-- **R15** Reminders come well before the deadline and again shortly before it, until the user marks it done. In the first version they are alarms in the family's calendar ([D49](decisions.md)); a deadline marked done leaves the calendar.
-- **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure.
+- **R15** Reminders come well before the deadline and again shortly before it, until the user marks it done. In the first version they are alarms in the family's calendar ([D49](decisions.md)); a deadline marked done leaves the calendar. In the family app since 19 December 2026: a week before and the day before at 9:00, for appointments the day before and on the day, for end dates a month and a week before.
+- **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure. Each person subscribes their calendar app to a secret address from the settings ([D65](decisions.md)).
 - **R36** Dates more than four months away stay reachable but do not stand among the next things to do. A card that is valid for years must not bury next month's bill.
-- **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently. With calendar reminders: Helo shows when each calendar last fetched its dates, and warns on its overview if that was more than two days ago.
+- **R17** If a reminder cannot be sent, someone is alerted. It must not fail silently. With calendar reminders: Helo shows when each calendar last fetched its dates, and warns on its overview if that was more than two days ago. Done in the family app on 19 December 2026.
 
 ## Finding and asking
 

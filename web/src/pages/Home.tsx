@@ -5,6 +5,7 @@ import { dateOf, name, plan, status, TONE, when, type Task } from "../logic";
 import type { Job, Person, Summary } from "../types";
 import { Mark, Notice, Segments, useTitle } from "../ui";
 import { useOverview, usePeople } from "../queries";
+import { CalendarWarnings } from "./Reminders";
 
 export function Home() {
   const { t } = useWords();
@@ -40,6 +41,7 @@ export function Home() {
           <p className="muted">{t.home.privacy}</p>
         </section>
       )}
+      {data.documents.length ? <CalendarWarnings calendars={data.calendars ?? []} /> : null}
       {data.model_ready === false ? (
         <Notice tone="bad">
           <p>{t.home.modelMissing}</p>

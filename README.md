@@ -47,7 +47,7 @@ uv run helo serve --network
 
 It reads letters in the background with the same model as the workbench. The terminal shows the address, such as `https://my-mac.local:8400`, and a QR code. The first time, each phone opens the QR code's plain page and installs Helo's certificate, once; the page shows how on iPhone and Android. Without `--network`, Helo answers this computer only, at [localhost:8400](http://localhost:8400).
 
-Add the rest of the family with `uv run helo user add NAME --name "Their name"`, then give each a password.
+Add the rest of the family with `uv run helo user add NAME --name "Their name"`, then give each a password. Each person can get reminders in their phone's calendar from the settings.
 
 To bring over the letters of “My letters” from the workbench, run `uv run helo import-letters`. Nothing in the workbench changes. To try the app with the invented samples instead, run `uv run helo import-letters --demo` and `uv run helo serve --as demo`, which opens the Demo household on this computer without signing in.
 

@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { api } from "../api";
 import { LANGS, useWords, type Lang } from "../i18n";
 import { useMe } from "../queries";
 import { Segments, useAction, useTitle, useToast } from "../ui";
 import { Account } from "./Account";
 import { People } from "./People";
+import { Reminders } from "./Reminders";
 
 export function Settings() {
   const { t } = useWords();
@@ -14,6 +16,10 @@ export function Settings() {
   const toast = useToast();
   const { run, busy } = useAction();
   useTitle(t.setup.title);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (me && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [me, hash]);
   if (!me) return <p className="muted">{t.loading}</p>;
   const save = (change: { language?: Lang; explain_in?: Lang[] }) =>
     run(async () => {
@@ -45,6 +51,7 @@ export function Settings() {
         </fieldset>
         <p className="small muted">{t.setup.explainHelp}</p>
       </section>
+      <Reminders />
       <People />
       <Account me={me} />
       <dl className="panel facts">

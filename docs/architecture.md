@@ -122,7 +122,7 @@ Rule 9 is kept by the database, so that a bug in Helo cannot show one family's l
 - **Two roles.** `helo_owner` owns the tables and cannot log in. Helo connects as `helo_app`, which is no superuser and may not bypass row security. Helo refuses to start with a role that could.
 - **One household per transaction.** `Database.household(id)` opens a transaction and names the household in it. Every table has a policy that shows and accepts only rows of that household. Without a household, a connection sees nothing.
 - **Links stay inside.** A letter's files, readings, answers and jobs point to it with the household repeated in the key, so no record can point into another household.
-- **Looking across households.** Only four functions do. `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped. For signing in, `sign_in_lookup()` returns the one person with a given sign-in name, and `session_of()` the person a session belongs to.
+- **Looking across households.** Only five functions do. `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped. For signing in, `sign_in_lookup()` returns the one person with a given sign-in name, and `session_of()` the person a session belongs to. For calendars, `calendar_of()` returns the calendar a secret address belongs to.
 - **What must not change, cannot.** Helo has no right to change original files or readings (R3, rule 6), or to change or delete the history of changes and the access log (R21).
 - **Same letter in two households** is no duplicate. Neither household may learn that the other has it.
 
@@ -136,6 +136,14 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 - **The setup page** on the next port (8401) is the only unencrypted one. It offers the authority's certificate, its fingerprint to compare with the terminal, and the steps for iPhone and Android in three languages. Everything else asked there is sent to the encrypted address.
 - **On this computer alone**, `helo serve --as NAME` acts for one person without signing in, for development ([D56](decisions.md)). With `--network` it is refused.
 - **Signing in, out, wrong tries, password changes, opening and downloading a letter** are written to the access log.
+
+### Calendar reminders
+
+- **Each calendar app fetches a secret address**, `/calendar/<token>.ics`, because it cannot sign in ([D65](decisions.md)). The address is made in the settings and shown once; the database keeps only its SHA-256 (`0004_calendars.sql`). `calendar_of()` is the fifth function that looks across households: it returns the calendar, its household and person, and records the fetch.
+- **The file** (`helo/app/calendar.py`) follows RFC 5545: one all-day event per dated deadline of a letter not marked done, with the confirmed date where there is one. Past dates stay 30 days. The event names neither sender nor amount ([D64](decisions.md)).
+- **Alarms** (R15): a week before and the day before at 9:00. Appointments the day before and on the day, end dates a month and a week before.
+- **When a calendar stops fetching** (R17), for example because the phone was away from home, the overview says so after two days.
+- Calendar apps fetch about every hour while they can reach Helo, which is in the home Wi-Fi only (D50). Away from home, the dates already fetched stay in the calendar and their alarms still ring.
 
 ### Choosing models by language
 
@@ -158,12 +166,13 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 | `detailed_explanations`, `pages` | Written on request; page text for search |
 | `answers`, `changes` | Dates a person confirmed or corrected, and every change with the value before it, including who a letter is for (`0003_concerns.sql`) |
 | `jobs` | Waiting and running work. Survives a restart; a job that stopped Helo three times fails |
+| `calendars` | Calendar subscriptions: the fingerprint of their secret address, and when they last fetched |
 | `access_log` | Who opened, downloaded, changed or deleted which letter, and when. Never what it says |
 
 ### Not yet
 
 - **Passkeys and adding people in the app**: people are added and get passwords with `helo user` on the computer for now.
-- **Calendar reminders, search, export, backup**: later steps of Phase 2.
+- **Search, export, backup**: later steps of Phase 2.
 - **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 
 ## What exists today

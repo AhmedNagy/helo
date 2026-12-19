@@ -26,7 +26,7 @@ let signedIn: boolean;
 let sent: { url: string; method: string; body: unknown; helo: string | null }[];
 
 beforeEach(() => {
-  overview = { documents: [], jobs: [], model_ready: true };
+  overview = { documents: [], jobs: [], model_ready: true, calendars: [] };
   people = [];
   uploaded = null;
   signedIn = true;
@@ -163,5 +163,13 @@ describe("the family app", () => {
     expect(screen.queryByText("For Kim")).toBeNull();
     expect(screen.getByText("For Sam")).toBeInTheDocument();
     expect(screen.getByText("For everybody")).toBeInTheDocument();
+  });
+
+  it("warns when a calendar stopped fetching the dates, so reminders never fail silently (R17)", async () => {
+    overview.documents = [{ id: "a", number: 1, title: "Bill", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18",
+      done: false, concerns: null, result: null }];
+    overview.calendars = [{ id: "c", name: "Sam's iPhone", person_id: null, created_at: "2026-12-01T10:00:00Z", last_fetched_at: "2026-12-10T08:00:00Z", stale: true }];
+    show("/");
+    expect(await screen.findByText(/Your calendar “Sam's iPhone” has not fetched Helo's dates since 10 December 2026/)).toBeInTheDocument();
   });
 });

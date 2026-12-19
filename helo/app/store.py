@@ -389,3 +389,38 @@ def also_found(conn: psycopg.Connection, id: UUID, shown: dict) -> list[dict]:
          ORDER BY x.date""",
         {"id": id, "reader": shown["reader"], "pipeline": shown["pipeline"], "arrival": shown["arrival_date"],
          "served": shown["served_date"], "shown": shown["id"]}).fetchall()
+
+
+# --- Calendar subscriptions (R15-R17) ----------------------------------------------------------------------------------
+
+STALE_DAYS = 2  # R17: a calendar that has not fetched its dates for longer is reported
+
+
+def add_calendar(conn: psycopg.Connection, user: UUID, name, token_hash: str, person=None) -> dict:
+    name = str(name or "").strip()[:80]
+    if not name:
+        raise Refused("Give the calendar a name, such as the device it is on.")
+    if conn.execute("SELECT count(*) AS n FROM calendars WHERE user_id = %s", [user]).fetchone()["n"] >= 10:
+        raise Refused("You have ten calendars already. Remove one first.")
+    row = conn.execute("INSERT INTO calendars (user_id, name, person_id, token_hash) VALUES (%s, %s, %s, %s) RETURNING id",
+                       [user, name, _person(conn, person), token_hash]).fetchone()
+    log(conn, "calendar.add", user=user)
+    return row
+
+
+def calendars(conn: psycopg.Connection, user: UUID) -> list[dict]:
+    """A person's own calendars, and whether each has fetched its dates lately (R17)."""
+    return conn.execute(f"""
+        SELECT id, name, person_id, created_at, last_fetched_at,
+               coalesce(last_fetched_at, created_at) < now() - interval '{STALE_DAYS} days' AS stale
+          FROM calendars WHERE user_id = %s ORDER BY created_at""", [user]).fetchall()
+
+
+def remove_calendar(conn: psycopg.Connection, user: UUID, id) -> None:
+    try:
+        id = UUID(str(id))
+    except ValueError:
+        raise NotFound("This calendar does not exist.") from None
+    if not conn.execute("DELETE FROM calendars WHERE id = %s AND user_id = %s", [id, user]).rowcount:
+        raise NotFound("This calendar does not exist.")
+    log(conn, "calendar.remove", user=user)

@@ -16,3 +16,5 @@ export const useLetter = (id: string, enabled = true) =>
   useQuery({ queryKey: ["letter", id], queryFn: () => api.letter(id), enabled, refetchInterval: (q) => (q.state.data?.jobs.length ? WHILE_WORKING : false) });
 
 export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });
+
+export const useCalendars = () => useQuery({ queryKey: ["calendars"], queryFn: api.calendars });

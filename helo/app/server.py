@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -28,8 +29,8 @@ from helo.reading.models import Reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
-from . import queue, store
-from .auth import Auth, Person, TooMany, device_name
+from . import calendar, queue, store
+from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
 from .worker import Worker, installed_readers
 
@@ -230,7 +231,8 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         with db.household(person.household) as conn:
             documents = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
             jobs = queue.active(conn)
-        return {"documents": documents, "jobs": jobs, "model_ready": model.ready()}
+            calendars = store.calendars(conn, person.user)
+        return {"documents": documents, "jobs": jobs, "model_ready": model.ready(), "calendars": calendars}
 
     @app.post("/api/documents")
     async def add(request: Request, files: list[UploadFile] = File(...), language: str = Form(...), title: str = Form(""),
@@ -340,6 +342,50 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         types = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png", ".heic": "image/heic", ".tif": "image/tiff"}
         name = f"letter-{d['number']}-{position}{found['kind']}"
         return Response(bytes(found["content"]), media_type=types[found["kind"]], headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    # --- Calendar reminders (R15-R17) ---------------------------------------------------------------------------------
+
+    def base(request: Request) -> str:
+        """The address the person reached Helo at: the calendar app must reach the same one."""
+        return f"{request.url.scheme}://{request.headers['host']}"
+
+    @app.get("/api/calendars")
+    def my_calendars(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return store.calendars(conn, person.user)
+
+    @app.post("/api/calendars")
+    async def add_calendar(request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        token = secrets.token_urlsafe(32)
+        with db.household(person.household) as conn:
+            row = store.add_calendar(conn, person.user, body.get("name"), token_hash(token), body.get("person"))
+        url = f"{base(request)}/calendar/{token}.ics"
+        # Shown once. Helo keeps only the address's fingerprint, like a password.
+        return {"id": row["id"], "url": url, "webcal": "webcal://" + url.split("://", 1)[1]}
+
+    @app.delete("/api/calendars/{id}")
+    def remove_calendar(id: str, person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            store.remove_calendar(conn, person.user, id)
+        return {"ok": True}
+
+    @app.get("/calendar/{token}.ics")
+    def calendar_feed(token: str, request: Request):
+        """For calendar apps, which cannot sign in: the secret address is the key. A wrong one learns nothing."""
+        if len(token) > 100:
+            raise HTTPException(404, "Not found.")
+        with db.without_household() as conn:
+            found = conn.execute("SELECT calendar, household, person FROM calendar_of(%s)", [token_hash(token)]).fetchone()
+        if not found:
+            raise HTTPException(404, "Not found.")
+        with db.household(found["household"]) as conn:
+            language = conn.execute("SELECT u.language FROM calendars c JOIN users u ON u.id = c.user_id WHERE c.id = %s",
+                                    [found["calendar"]]).fetchone()["language"]
+            letters = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
+        body = calendar.ics(calendar.dues(letters, found["person"]), language, base(request))
+        return Response(body, media_type="text/calendar; charset=utf-8",
+                        headers={"Content-Disposition": 'inline; filename="helo.ics"', "Cache-Control": "no-store"})
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def unknown(rest: str):
