@@ -50,10 +50,10 @@ Planned on 18 December 2026, in this order. Each step ends with something the ho
 - [x] **Login and encryption** in the home Wi-Fi: accounts per person, an encrypted connection the phones trust, no access code any more ([D50](decisions.md), R24). Done on 19 December 2026 with Helo's own certificate ([D59](decisions.md)): `helo serve --network`
 - [ ] **The family app** in React with Vite ([D53](decisions.md)): add a letter by photo or PDF, several photos as one letter, arrival and envelope dates (R1–R5); the letter with its sources, brief and detailed (R6–R11, R30, R34, R35, R38); confirm and correct (R13, R21); the overview of what is next (R20, R36, R37); German, English and Arabic with right-to-left (R25); phone and screen readers (R26, R27); work in the background (R28). Since 19 December 2026: adding letters from the phone camera with the pages in order and the upload's progress, new photos for a poor one, people of the household and who a letter is for, correcting a letter's details with their history, and adding Helo to the home screen. Open: testing on real phones and with a screen reader
 - [x] **Calendar reminders**: a subscription with an event and alarms per deadline, and a warning when a calendar stopped fetching (R15–R17, [D49](decisions.md)). Done on 19 December 2026 ([D64](decisions.md), [D65](decisions.md)); not yet tried on a real phone
-- [ ] **Search, export, delete, backup.** R18, R22, R23, and a tested restore (R29). Export, deleting the household, and encrypted backups with a tested restore done on 19 December 2026; search is open
+- [x] **Search, export, delete, backup.** R18, R22, R23, and a tested restore (R29). Export, deleting the household, and encrypted backups with a tested restore done on 19 December 2026; search the same day
 - [ ] **Questions about the letters** (R19, [Q17](open-questions.md)) and forwarding emails (R1) come last, if time allows
 
-Next: the rest of the family app, above all adding letters from the phone camera and the overview, tested on real phones.
+Next: try everything on real phones, then questions about the letters (R19, [Q17](open-questions.md)), if time allows.
 
 **Continue if** the trilingual tester uses it for all new post, and no critical deadline passed without a warning.
 

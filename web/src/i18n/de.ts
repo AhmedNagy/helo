@@ -302,6 +302,21 @@ export const de: Messages = {
     deleted: "Der Haushalt wurde gelöscht.",
   },
 
+  search: {
+    label: "Ihre Briefe durchsuchen",
+    placeholder: "Ein Wort, ein Name oder eine Nummer",
+    button: "Suchen",
+    title: "Suche",
+    kind: "Art des Briefs",
+    anyKind: "Jede Art",
+    from: "Von",
+    to: "Bis",
+    none: "Helo hat keinen Brief mit diesen Wörtern gefunden. Es durchsucht den Text, den es aus Ihren Briefen gelesen hat, ihre Namen und Absender.",
+    results: (count) => (count === 1 ? "1 Brief" : `${count} Briefe`),
+    many: "Die neuesten 50 werden gezeigt. Ein weiteres Wort oder ein Datum grenzt die Suche ein.",
+    page: (page) => `Seite ${page}`,
+  },
+
   setup: {
     title: "Einstellungen",
     appLanguage: "Sprache von Helo",

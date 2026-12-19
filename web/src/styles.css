@@ -187,3 +187,10 @@ dialog.viewer { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100d
 .made { gap: 12px; }
 .reminder-hint { gap: 6px; }
 .danger-zone { border-color: var(--red); }
+
+/* Search */
+.search-box { display: flex; gap: 8px; }
+.search-box input { flex: 1; min-width: 0; }
+select { font: inherit; color: inherit; min-height: 46px; padding: 6px 10px; border-radius: 6px; border: 1px solid light-dark(#97a5b1, #5b6a76); background: var(--surface); }
+.passage { color: var(--ink); overflow-wrap: anywhere; }
+mark { background: var(--yellow-soft); color: inherit; border-radius: 2px; padding: 0 1px; box-shadow: inset 0 -2px 0 var(--yellow-line); }

@@ -40,7 +40,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 ## Finding and asking
 
-- **R18** The user can search documents by text, sender, type and date.
+- **R18** The user can search documents by text, sender, type and date. In the family app since 19 December 2026: every word must stand in a page, the letter's name or its sender, also as part of a word, in all three languages; filters for kind and date.
 - **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found.
 - **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list.
 - **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.

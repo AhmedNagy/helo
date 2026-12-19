@@ -424,3 +424,63 @@ def remove_calendar(conn: psycopg.Connection, user: UUID, id) -> None:
     if not conn.execute("DELETE FROM calendars WHERE id = %s AND user_id = %s", [id, user]).rowcount:
         raise NotFound("This calendar does not exist.")
     log(conn, "calendar.remove", user=user)
+
+
+# --- Search (R18) -------------------------------------------------------------------------------------------------------------
+
+def _like(term: str) -> str:
+    return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def search(conn: psycopg.Connection, words: str, usual: str, *, type: str | None = None, start=None, end=None, limit: int = 50) -> list[dict]:
+    """Letters in which every word stands: in a page, the name, or the sender Helo read. Newest first.
+
+    Each result has a short passage around the first word found, as plain text. Dates filter by arrival, else by adding.
+    """
+    terms = [t for t in dict.fromkeys(str(words or "").split()) if len(t) >= 2][:8]
+    start, end = _day(start, "The first day", past=False), _day(end, "The last day", past=False)
+    if not terms and not type and not start and not end:
+        return []
+    conditions, params = [], {"usual": usual, "limit": limit}
+    for i, term in enumerate(terms):
+        params[f"t{i}"] = _like(term)
+        conditions.append(f"""(d.title ILIKE %(t{i})s OR EXISTS (SELECT 1 FROM pages p WHERE p.document_id = d.id AND p.text ILIKE %(t{i})s)
+                              OR EXISTS (SELECT 1 FROM facts f WHERE f.reading_id = r.id AND f.kind = 'sender' AND f.value ILIKE %(t{i})s))""")
+    if type:
+        conditions.append("r.result->>'type' = %(type)s")
+        params["type"] = type
+    if start:
+        conditions.append("coalesce(d.arrival_date, d.added_at::date) >= %(start)s")
+        params["start"] = start
+    if end:
+        conditions.append("coalesce(d.arrival_date, d.added_at::date) <= %(end)s")
+        params["end"] = end
+    rows = conn.execute(f"""
+        SELECT d.id, d.number, d.title, d.arrival_date, d.added_at, d.done_at IS NOT NULL AS done, d.concerns,
+               r.result->>'type' AS type,
+               (SELECT value FROM facts f WHERE f.reading_id = r.id AND f.kind = 'sender' ORDER BY number LIMIT 1) AS sender
+          FROM documents d LEFT JOIN LATERAL ({_SHOWN}) r ON true
+         WHERE {" AND ".join(conditions)}
+         ORDER BY coalesce(d.arrival_date, d.added_at::date) DESC, d.number DESC
+         LIMIT %(limit)s""", params).fetchall()
+    for row in rows:
+        row["passage"] = _passage(conn, row["id"], terms) if terms else None
+    return rows
+
+
+def _passage(conn: psycopg.Connection, id: UUID, terms: list[str]) -> dict | None:
+    """About 160 characters around the first word found, cut at spaces, with the page it is on."""
+    for page in conn.execute("SELECT number, text FROM pages WHERE document_id = %s ORDER BY number", [id]):
+        text = " ".join(page["text"].split())
+        low = text.casefold()
+        hits = [i for t in terms if (i := low.find(t.casefold())) >= 0]
+        if not hits:
+            continue
+        at = min(hits)
+        begin, finish = max(0, at - 70), min(len(text), at + 90)
+        if begin:
+            begin = text.find(" ", begin) + 1 or begin
+        if finish < len(text):
+            finish = text.rfind(" ", at, finish) if text.rfind(" ", at, finish) > at else finish
+        return {"page": page["number"], "text": ("… " if begin else "") + text[begin:finish] + (" …" if finish < len(text) else "")}
+    return None

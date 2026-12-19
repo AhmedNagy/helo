@@ -250,6 +250,14 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             cache.forget(person.household, UUID(replaces))
         return row
 
+    @app.get("/api/search")
+    def search(q: str = "", type: str = "", start: str = "", end: str = "", person: Person = Depends(who)):
+        """R18. The words searched for are never logged: they can say what a letter is about."""
+        if len(q) > 200:
+            raise store.Refused("Search for fewer words.")
+        with db.household(person.household) as conn:
+            return store.search(conn, q, usual_reader(), type=type or None, start=start or None, end=end or None)
+
     @app.get("/api/documents/{id}")
     def one(id: str, request: Request, person: Person = Depends(who)):
         with db.household(person.household) as conn:

@@ -302,6 +302,21 @@ export const en = {
     deleted: "The household was deleted.",
   },
 
+  search: {
+    label: "Search your letters",
+    placeholder: "A word, name or number",
+    button: "Search",
+    title: "Search",
+    kind: "Kind of letter",
+    anyKind: "Any kind",
+    from: "From",
+    to: "Until",
+    none: "Helo found no letter with these words. It searches the text it read from your letters, their names and senders.",
+    results: (count: number) => (count === 1 ? "1 letter" : `${count} letters`),
+    many: "Showing the newest 50. Add a word or a date to narrow it down.",
+    page: (page: number) => `Page ${page}`,
+  },
+
   setup: {
     title: "Settings",
     appLanguage: "Language of Helo",

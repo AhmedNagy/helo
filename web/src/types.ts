@@ -187,3 +187,15 @@ export interface Change {
   at: string;
   by: string | null;
 }
+
+export interface Found {
+  id: string;
+  number: number;
+  title: string;
+  type: string | null;
+  sender: string | null;
+  arrival_date: string | null;
+  added_at: string;
+  done: boolean;
+  passage: { page: number; text: string } | null;
+}

@@ -309,6 +309,21 @@ export const ar: Messages = {
     deleted: "حُذف المنزل.",
   },
 
+  search: {
+    label: "ابحث في رسائلك",
+    placeholder: "كلمة أو اسم أو رقم",
+    button: "ابحث",
+    title: "البحث",
+    kind: "نوع الرسالة",
+    anyKind: "أي نوع",
+    from: "من",
+    to: "حتى",
+    none: "لم يجد Helo رسالة بهذه الكلمات. يبحث في النص الذي قرأه من رسائلك، وفي أسمائها ومرسليها.",
+    results: (count) => `الرسائل: ${count}`,
+    many: "تُعرض أحدث 50. أضف كلمة أو تاريخًا لتضييق البحث.",
+    page: (page) => `الصفحة ${page}`,
+  },
+
   setup: {
     title: "الإعدادات",
     appLanguage: "لغة Helo",

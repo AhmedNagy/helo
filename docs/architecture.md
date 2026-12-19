@@ -151,6 +151,10 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 - **Deleting the household** (R23): `DELETE FROM households` in its own transaction, and every record goes with it through the foreign keys. Then its cache folder. Only for people who manage it, after typing its name and the password.
 - **Backups** (R29, `helo/db/backup.py`, [D67](decisions.md)): `helo backup` runs pg_dump over the whole database and seals it with a passphrase. A small manifest inside records what was saved. `helo backup --check FILE` restores it into a throwaway database, compares every table's rows and the migrations, checks that a connection without a household still sees nothing, and removes the database again. `helo restore FILE` restores into a new database. The passphrase comes from `HELO_BACKUP_PASSPHRASE` or is asked for; without it a backup cannot be read.
 
+### Search
+
+`store.search` (R18) finds letters in which every word stands, in a page's text, the letter's name or the sender Helo read, case aside and also inside a word, so "rechnung" finds "Stromrechnung". Trigram indexes (`pg_trgm`, `0005_search.sql`) keep it quick and work for Arabic as for German. Signs such as `%` count as text. Filters: the kind of letter and a span of arrival dates. Each result carries about 160 characters around the first word found, as plain text with its page. The words searched for are never logged. Search by meaning, with vectors, would come with questions about the letters ([Q17](open-questions.md), [choosing models](#choosing-models-by-language)).
+
 ### Choosing models by language
 
 [D57](decisions.md) lets Helo use a different model for each task and language. Not built yet; these are the limits it has to respect:
@@ -178,7 +182,6 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 ### Not yet
 
 - **Passkeys and adding people in the app**: people are added and get passwords with `helo user` on the computer for now.
-- **Search** (R18): the last open part of this step.
 - **Backups on another drive, made on a schedule**: `helo backup --to FOLDER` works, but nothing runs it by itself yet.
 - **Helo's notes in German and Arabic**: the app's own words are in three languages, but reasons, counting steps and error messages written by the reading code are in English ([Q20](open-questions.md)).
 

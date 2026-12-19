@@ -60,6 +60,8 @@ beforeEach(() => {
     if (url === "/api/documents" && method === "GET") return reply(overview);
     if (url === "/api/people") return reply(people);
     if (url === "/api/calendars") return reply([]);
+    if (url.startsWith("/api/search?")) return reply([{ id: "l1", number: 4, title: "", type: "invoice", sender: "Stadtwerke", arrival_date: "2026-12-01",
+      added_at: "2026-12-02", done: false, passage: { page: 2, text: "… Jahresabrechnung Strom 2026 …" } }]);
     if (url === "/api/me/devices") return reply([]);
     if (url === "/api/household" && method === "DELETE") return reply({ ok: true });
     if (url === "/api/documents/l1") return reply(LETTER);
@@ -187,5 +189,15 @@ describe("the family app", () => {
     await user.click(button);
     await waitFor(() => expect(sent.find((s) => s.url === "/api/household")).toMatchObject({
       method: "DELETE", body: { confirm: "home", password: "an invented password" }, helo: "1" }));
+  });
+
+  it("finds letters by a word and marks it in the passage (R18)", async () => {
+    const user = userEvent.setup();
+    show("/search?q=strom&type=invoice");
+    expect(await screen.findByText("Strom", { selector: "mark" })).toBeInTheDocument();
+    expect(screen.getByText("Stadtwerke")).toBeInTheDocument();
+    expect(sent.find((s) => s.url.startsWith("/api/search?"))!.url).toContain("q=strom&type=invoice");
+    await user.click(screen.getByRole("link", { name: /Bill/ }));
+    await waitFor(() => expect(window.location.pathname).toBe("/letters/l1"));
   });
 });

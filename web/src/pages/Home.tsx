@@ -6,6 +6,7 @@ import type { Job, Person, Summary } from "../types";
 import { Mark, Notice, Segments, useTitle } from "../ui";
 import { useOverview, usePeople } from "../queries";
 import { CalendarWarnings } from "./Reminders";
+import { SearchBox } from "./Search";
 
 export function Home() {
   const { t } = useWords();
@@ -30,6 +31,7 @@ export function Home() {
         <h1>{data.documents.length ? t.myLetters : t.home.welcomeTitle}</h1>
         {data.documents.length ? add : null}
       </div>
+      {data.documents.length ? <SearchBox /> : null}
       {people.length && data.documents.length ? (
         <Segments<string> label={t.home.showFor} value={only ?? ""} choose={(v) => setParams(v ? { for: v } : {}, { replace: true })}
           options={[["", t.home.everybody], ...people.map((p): [string, string] => [p.id, p.name])]} />

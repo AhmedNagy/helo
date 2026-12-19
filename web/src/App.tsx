@@ -6,6 +6,7 @@ import { browserLang, useWords, WordsProvider } from "./i18n";
 import { AddLetter } from "./pages/AddLetter";
 import { Home } from "./pages/Home";
 import { LetterPage } from "./pages/Letter";
+import { SearchPage } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 import { useMe } from "./queries";
@@ -67,6 +68,7 @@ function Layout({ signedOut }: { signedOut: boolean }) {
           <Route path="/add" element={<AddLetter />} />
           <Route path="/letters/:id" element={<LetterPage />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/search" element={<SearchPage />} />
           <Route path="*" element={<Home />} />
         </Routes>}
       </main>
