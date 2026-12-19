@@ -58,7 +58,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
 - **R25** The interface works in German, English and Arabic, including right-to-left layout.
 - **R26** It is usable on a phone browser. The family app can be added to the home screen like an app, and shows how far an upload has got.
-- **R27** Text has sufficient contrast and works with screen readers.
+- **R27** Text has sufficient contrast and works with screen readers. Checked on 19 December 2026 on the overview, a letter, adding a letter and the settings, in light and dark: every text meets WCAG AA contrast, every control has a name, every picture a description. Not yet tried with VoiceOver.
 - **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).
 - **R29** Backup and restore has been tested, not only configured. Since 19 December 2026: `helo backup --check FILE` restores a backup into a throwaway database and compares it with what was saved; a test does the same on every run.
 
