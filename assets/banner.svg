@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="Helo: understand every letter, act in time">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11171c"/>
+      <stop offset="1" stop-color="#1d2f49"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e7edf2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="400" rx="24" fill="url(#sky)"/>
+
+  <!-- A letter, a highlighted line and a date: what Helo finds -->
+  <g transform="translate(860 52) rotate(4)">
+    <rect width="290" height="300" rx="6" fill="url(#paper)"/>
+    <rect x="28" y="30" width="120" height="12" rx="3" fill="#17212b"/>
+    <rect x="28" y="50" width="80" height="7" rx="3" fill="#9fb0bd"/>
+    <rect x="28" y="88" width="234" height="7" rx="3" fill="#c5ced6"/>
+    <rect x="28" y="104" width="210" height="7" rx="3" fill="#c5ced6"/>
+    <rect x="22" y="126" width="246" height="22" rx="4" fill="#ffd42e" opacity=".85"/>
+    <rect x="28" y="133" width="222" height="7" rx="3" fill="#17212b"/>
+    <rect x="28" y="164" width="226" height="7" rx="3" fill="#c5ced6"/>
+    <rect x="28" y="180" width="190" height="7" rx="3" fill="#c5ced6"/>
+    <rect x="28" y="196" width="214" height="7" rx="3" fill="#c5ced6"/>
+    <rect x="28" y="244" width="96" height="7" rx="3" fill="#c5ced6"/>
+  </g>
+  <g transform="translate(760 238)">
+    <rect width="250" height="96" rx="14" fill="#1a2229" stroke="#dcae00" stroke-width="2"/>
+    <text x="22" y="36" fill="#9fb0bd" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="18" font-weight="600">Pay</text>
+    <text x="22" y="72" fill="#e7edf2" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="26" font-weight="700">By 14 January</text>
+  </g>
+
+  <!-- Name and promise -->
+  <g transform="translate(84 92)">
+    <rect x="0" y="6" width="84" height="60" rx="9" fill="#ffd42e"/>
+    <path d="M8 16 L42 42 L76 16" fill="none" stroke="#17212b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="108" y="60" fill="#ffffff" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="72" font-weight="800" letter-spacing="-1">Helo</text>
+  </g>
+  <text x="84" y="214" fill="#e7edf2" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="38" font-weight="700">Understand every letter.</text>
+  <text x="84" y="262" fill="#8db8ff" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="38" font-weight="700">Act in time.</text>
+  <text x="84" y="322" fill="#9fb0bd" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Arabic', 'Geeza Pro', sans-serif" font-size="22">Deutsch · English · العربية  —  on your own computer</text>
+</svg>

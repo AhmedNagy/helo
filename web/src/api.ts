@@ -1,6 +1,6 @@
 // The one way to talk to Helo's server. Every change carries X-Helo, which other websites cannot send.
 import type { Lang } from "./i18n";
-import type { Calendar, Device, Found, Letter, Me, Overview, Person } from "./types";
+import type { Calendar, Device, Found, Letter, Me, AskedQuestion, Overview, Person, Sender, ToPay } from "./types";
 
 /** Sent when the server says nobody is signed in, so the app shows the sign-in screen. */
 export const SIGNED_OUT = "helo:signed-out";
@@ -70,6 +70,11 @@ export const api = {
   readOldAgain: () => call<{ queued: number }>("/read-again", { method: "POST" }),
   search: (q: string, type: string, start: string, end: string) =>
     call<Found[]>(`/search?${new URLSearchParams({ q, type, start, end })}`),
+  toPay: (start: string, end: string, person: string) => call<ToPay>(`/ask/to-pay?${new URLSearchParams({ start, end, person_id: person })}`),
+  senders: () => call<Sender[]>("/ask/senders"),
+  questions: () => call<AskedQuestion[]>("/questions"),
+  askQuestion: (text: string) => call<AskedQuestion>("/questions", { method: "POST", json: { text } }),
+  forgetQuestion: (id: string) => call<{ ok: true }>(`/questions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   deleteHousehold: (confirm: string, password: string) => call<{ ok: true }>("/household", { method: "DELETE", json: { confirm, password } }),
   calendars: () => call<Calendar[]>("/calendars"),
   addCalendar: (name: string, person: string | null) => call<{ id: string; url: string; webcal: string }>("/calendars", { method: "POST", json: { name, person } }),

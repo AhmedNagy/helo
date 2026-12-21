@@ -6,6 +6,8 @@ Messages of `Refused` are shown to the person as they are.
 
 from __future__ import annotations
 
+import json
+
 import hashlib
 import re
 from dataclasses import dataclass
@@ -291,6 +293,7 @@ def save_reading(conn: psycopg.Connection, document: UUID, result: dict, pages: 
              for i, d in enumerate(result.get("deadlines", []))])
         if pages:
             cur.execute("DELETE FROM pages WHERE document_id = %s", [document])
+            cur.execute("DELETE FROM passages WHERE document_id = %s", [document])  # made again from the new pages
             cur.executemany("INSERT INTO pages (document_id, number, width, height, text_from, text) VALUES (%s, %s, %s, %s, %s, %s)",
                             [(document, p.number, p.width, p.height, p.text_from, p.text) for p in pages])
     log(conn, "document.read", document=document)
@@ -495,6 +498,125 @@ def _passage(conn: psycopg.Connection, id: UUID, terms: list[str]) -> dict | Non
             finish = text.rfind(" ", at, finish) if text.rfind(" ", at, finish) > at else finish
         return {"page": page["number"], "text": ("… " if begin else "") + text[begin:finish] + (" …" if finish < len(text) else "")}
     return None
+
+
+# --- Search by meaning (R18, R19) --------------------------------------------------------------------------------
+
+def without_meaning(conn: psycopg.Connection, model: str) -> list[dict]:
+    """Letters with page text but no passages of this model, and no job waiting to make them."""
+    return conn.execute("""SELECT d.id, d.language FROM documents d
+                            WHERE EXISTS (SELECT 1 FROM pages p WHERE p.document_id = d.id AND p.text <> '')
+                              AND NOT EXISTS (SELECT 1 FROM passages x WHERE x.document_id = d.id AND x.model = %(model)s)
+                              AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.document_id = d.id AND j.kind = 'meaning'
+                                                AND j.state IN ('waiting', 'running'))
+                            ORDER BY d.number""", {"model": model}).fetchall()
+
+
+def save_passages(conn: psycopg.Connection, document: UUID, model: str, passages: list, vectors: list[list[float]]) -> None:
+    """Replaces the letter's passages of this model. Passages of other models stay until that model is gone."""
+    from helo.reading.meaning import literal
+
+    conn.execute("DELETE FROM passages WHERE document_id = %s AND model = %s", [document, model])
+    with conn.cursor() as cur:
+        cur.executemany("""INSERT INTO passages (document_id, model, number, page, start, text, embedding)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s::vector)""",
+                        [(document, model, p.number, p.page, p.start, p.text, literal(v)) for p, v in zip(passages, vectors, strict=True)])
+
+
+# Cosine similarity, measured on the Demo letters on 20 December 2026 (docs/evaluation.md): unrelated questions stayed
+# below 0.40, and the right letter was always within 0.05 of the closest one.
+MEANING_LEAST = 0.45
+MEANING_MARGIN = 0.05
+
+
+def search_meaning(conn: psycopg.Connection, vector: list[float], model: str, usual: str, *, limit: int = 10,
+                   least: float = MEANING_LEAST, margin: float | None = MEANING_MARGIN) -> list[dict]:
+    """Letters with a passage close in meaning to the question, closest first, each with its closest passage and page.
+
+    Only the closest letters count: those within `margin` of the best one, and none below `least`. A model places every
+    letter somewhere, so without this each search would list half the household.
+    An exact search over the household's passages: row security keeps it to the household, and nothing is approximated.
+    """
+    from helo.reading.meaning import literal
+
+    rows = conn.execute(f"""
+        WITH near AS (
+          SELECT DISTINCT ON (x.document_id) x.document_id, x.page, x.text, 1 - (x.embedding <=> %(v)s::vector) AS close
+            FROM passages x WHERE x.model = %(model)s
+           ORDER BY x.document_id, x.embedding <=> %(v)s::vector)
+        SELECT d.id, d.number, d.title, d.arrival_date, d.added_at, d.done_at IS NOT NULL AS done, d.concerns,
+               r.result->>'type' AS type,
+               (SELECT value FROM facts f WHERE f.reading_id = r.id AND f.kind = 'sender' ORDER BY number LIMIT 1) AS sender,
+               n.page, n.text, n.close
+          FROM near n JOIN documents d ON d.id = n.document_id LEFT JOIN LATERAL ({_SHOWN}) r ON true
+         WHERE n.close >= %(least)s
+         ORDER BY n.close DESC, d.number LIMIT %(limit)s""",
+        {"v": literal(vector), "model": model, "usual": usual, "least": least, "limit": limit}).fetchall()
+    if rows and margin is not None:
+        rows = [r for r in rows if r["close"] >= rows[0]["close"] - margin]
+    for row in rows:
+        page, text, close = row.pop("page"), row.pop("text"), row.pop("close")
+        row["passage"] = {"page": page, "text": text}
+        row["close"] = round(float(close), 3)
+    return rows
+
+
+def passages_near(conn: psycopg.Connection, vector: list[float], model: str, *, limit: int = 6, per_letter: int = 2,
+                  least: float = MEANING_LEAST, documents: list[UUID] | None = None) -> list[dict]:
+    """The passages of the household closest in meaning, at most `per_letter` of one letter, closest first.
+    `documents`: only these letters. Chosen here, so that closer passages of other letters never push them out."""
+    from helo.reading.meaning import literal
+
+    rows = conn.execute("""
+        SELECT * FROM (
+          SELECT x.document_id, x.page, x.text, 1 - (x.embedding <=> %(v)s::vector) AS close,
+                 row_number() OVER (PARTITION BY x.document_id ORDER BY x.embedding <=> %(v)s::vector) AS rank
+            FROM passages x WHERE x.model = %(model)s AND (%(only)s::uuid[] IS NULL OR x.document_id = ANY(%(only)s::uuid[]))) near
+         WHERE rank <= %(per)s AND close >= %(least)s
+         ORDER BY close DESC LIMIT %(limit)s""",
+        {"v": literal(vector), "model": model, "per": per_letter, "least": least, "limit": limit, "only": documents}).fetchall()
+    return [{"document": r["document_id"], "page": r["page"], "text": r["text"], "close": round(float(r["close"]), 3)} for r in rows]
+
+
+# --- Questions (R19) ----------------------------------------------------------------------------------------------
+
+def add_question(conn: psycopg.Connection, text, language: str, user: UUID | None) -> dict:
+    text = " ".join(str(text or "").split())
+    if not text:
+        raise Refused("Write a question.", "question_empty")
+    if len(text) > 300:
+        raise Refused("Ask in fewer words.", "question_long")
+    if language not in LANGUAGES:
+        raise Refused("Unknown language.", "language_unknown")
+    return conn.execute("""INSERT INTO questions (user_id, text, language) VALUES (%s, %s, %s)
+                           RETURNING id, text, language, asked_at, state, answer""", [user, text, language]).fetchone()
+
+
+def question(conn: psycopg.Connection, id) -> dict:
+    try:
+        key = _uuid(id)
+    except NotFound:
+        raise NotFound("This question does not exist, or it was deleted.", "question_not_found") from None
+    row = conn.execute("SELECT id, text, language, asked_at, state, answer, answered_at FROM questions WHERE id = %s", [key]).fetchone()
+    if not row:
+        raise NotFound("This question does not exist, or it was deleted.", "question_not_found")
+    return row
+
+
+def questions(conn: psycopg.Connection, limit: int = 10) -> list[dict]:
+    return conn.execute("""SELECT id, text, language, asked_at, state, answer, answered_at FROM questions
+                            ORDER BY asked_at DESC LIMIT %s""", [limit]).fetchall()
+
+
+def answer_question(conn: psycopg.Connection, id: UUID, answer: dict, failed: bool = False) -> None:
+    plain = json.loads(json.dumps(answer, default=str))  # dates and ids as text, as the app receives them
+    conn.execute("UPDATE questions SET answer = %s, state = %s, answered_at = now() WHERE id = %s",
+                 [Jsonb(plain), "failed" if failed else "answered", id])
+
+
+def delete_question(conn: psycopg.Connection, id) -> None:
+    question(conn, id)
+    conn.execute("DELETE FROM questions WHERE id = %s", [_uuid(id)])
 
 
 def old_readings(conn: psycopg.Connection, usual: str, current: tuple[str, str]) -> list[UUID]:

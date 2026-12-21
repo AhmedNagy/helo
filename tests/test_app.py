@@ -21,7 +21,7 @@ FAKE = Reader("unsloth/Qwen4-35B-A3B-MLX-4bit", "Stand-in", "1", True, 10_000)
 pytestmark = pytest.mark.usefixtures("clean")
 
 
-def reading(files, folder, reader, *, arrived, served, invented, redacted, explain_in, progress):
+def reading(files, folder, reader, *, arrived, served, invented, redacted, explain_in, progress, finished=lambda *_: None):
     progress("Read the pages")
     return {"reader": {"id": reader.id, "name": reader.name, "version": "1", "local": True}, "pipeline": "14", "prompt": "1",
             "read_at": "2026-12-18T10:00:00", "arrival_date": arrived and arrived.isoformat(), "served_date": None, "steps": [],

@@ -93,3 +93,13 @@ describe("refusals from the server (R25)", () => {
     expect(problem(new ApiError("", 0), de)).toBe(de.offline);
   });
 });
+
+describe("the months of the questions page", () => {
+  it("knows the first and last day, also over the turn of the year and in February", async () => {
+    const { month } = await import("./pages/Ask");
+    expect(month("this", "2026-12-20")).toEqual(["2026-12-01", "2026-12-31"]);
+    expect(month("next", "2026-12-20")).toEqual(["2027-01-01", "2027-01-31"]);
+    expect(month("next", "2028-01-31")).toEqual(["2028-02-01", "2028-02-29"]);
+    expect(month("", "2026-12-20")).toEqual(["", ""]);
+  });
+});

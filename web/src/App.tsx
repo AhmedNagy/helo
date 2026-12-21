@@ -6,6 +6,7 @@ import { browserLang, useWords, WordsProvider } from "./i18n";
 import { AddLetter } from "./pages/AddLetter";
 import { Home } from "./pages/Home";
 import { LetterPage } from "./pages/Letter";
+import { AskPage } from "./pages/Ask";
 import { SearchPage } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
@@ -45,6 +46,13 @@ function Language() {
   );
 }
 
+// The three places of the app. A letter, adding one and search belong to the letters.
+const SECTIONS: [string, "letters" | "questions" | "settings", string[]][] = [
+  ["/", "letters", ["/letters/", "/add", "/search"]],
+  ["/ask", "questions", []],
+  ["/settings", "settings", []],
+];
+
 function Layout({ signedOut }: { signedOut: boolean }) {
   const { t } = useWords();
   const main = useRef<HTMLElement>(null);
@@ -59,8 +67,15 @@ function Layout({ signedOut }: { signedOut: boolean }) {
     <>
       <a className="skip" href="#main">{t.skip}</a>
       <header id="top">
-        <Link className="brand" to="/"><img src="/icon.svg" alt="" width={22} height={22} />Helo</Link>
-        {signedOut ? null : <nav aria-label="Helo"><Link to="/settings">{t.settings}</Link></nav>}
+        <Link className="brand" to="/" aria-label="Helo"><img src="/icon.svg" alt="" width={26} height={26} /><span>Helo</span></Link>
+        {signedOut ? null : (
+          <nav aria-label="Helo">
+            {SECTIONS.map(([to, word, also]) => {
+              const here = pathname === to || also.some((p) => pathname.startsWith(p));
+              return <Link key={to} to={to} aria-current={here ? "page" : undefined}>{t.nav[word]}</Link>;
+            })}
+          </nav>
+        )}
       </header>
       <main id="main" ref={main} tabIndex={-1} className={wide ? "wide" : undefined}>
         {signedOut ? <SignIn /> : <Routes>
@@ -69,6 +84,7 @@ function Layout({ signedOut }: { signedOut: boolean }) {
           <Route path="/letters/:id" element={<LetterPage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/search" element={<SearchPage />} />
+          <Route path="/ask" element={<AskPage />} />
           <Route path="*" element={<Home />} />
         </Routes>}
       </main>

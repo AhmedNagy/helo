@@ -300,3 +300,55 @@ Version 15 is today's checks run on the same model answers.
 - **Four wrong dates shown as certain were found and fixed** ([how](document-reading.md#solved-on-19-december-2026)): a reference day taken as the letter's date, a period counted from the arrival although the letter counts from its own date, and a period of a later letter. One fault stopped a whole reading. Replayed on 270 test letters, only the letters they were found in change.
 - **Too many letters ask for confirmation.** Mostly with reason: placeholder dates, a missing page, a state holiday Helo does not know, Arabic notices without a sender. The US notices list many periods in general paragraphs, which Helo's second search finds and the model did not report. The target of fewer than 30% is far off for documents like these.
 - **Basic details** miss mostly on the type. Version 15 recognises the US tax office's reminders; Arabic notices still come out as "other".
+
+### Search by meaning, 20 December 2026
+
+bge-m3 at version 5617a9f ([D73](decisions.md)) on the 20 invented letters of the Demo household: 43 passages, made in 8 seconds. 18 questions written for this test by an AI assistant, which knew the letters: 16 in English, German or Arabic that one or more letters answer, and 2 that none answers. **The questions are invented and few, so this shows the rule works, not how well Helo finds real letters.** Q17 asks for 20–30 real questions of the household.
+
+| | Result |
+|---|---|
+| Right letter shown | 16 of 16 |
+| Right letter first | 14 of 16 |
+| Letters shown for a question none answers | 0 of 2 questions |
+| Letters shown per question | 1.8 on average, at most 5 |
+
+- **The rule:** letters within 0.05 of the closest one, and none below 0.45. Without it, every question listed half the household, because a model places every letter somewhere. Unrelated questions stayed below 0.40.
+- **Questions across languages work:** English questions find German letters, and both Arabic questions find their letter first.
+- **Weakest:** "gift cards payment" shows five letters, and "the plumber's bill" puts the electricity bill first.
+
+### Text recognition, 20 December 2026
+
+Apple's text recognition and PaddleOCR ([D74](decisions.md)) on the 20 invented samples: the photos as they are, the PDFs turned into pictures at 300 dpi as if scanned. Compared with the text each sample was made from: the share of its words found, and of its words with a digit (dates, amounts, numbers), each counted once. On this Mac, PaddleOCR on the processor.
+
+| Samples | Apple: words, numbers | PaddleOCR: words, numbers | Seconds per letter, Apple / PaddleOCR |
+|---|---|---|---|
+| German scans, 11 | 99.8%, 100% | 100%, 100% | 1.3 / 8.3 |
+| German photos, 5 | 98.7%, 96.7% | 96.7%, 90.2% | 0.6 / 3.7 |
+| English scans, 2 | 100%, 100% | 100%, 100% | 0.6 / 3.3 |
+| Arabic scan, 1 | 100%, 100% | 83.6%, 14.3% | 0.4 / 8.2 |
+| Arabic photo, 1 | 96.0%, 75.0% | 54.0%, 25.0% | 0.4 / 7.7 |
+
+- **German and English scans are equal.** PaddleOCR found every word of the long electricity bill, Apple's missed two.
+- **Photos are weaker with PaddleOCR**: four of 71 words of one photo, and two of its 14 numbers.
+- **Arabic is not usable with PaddleOCR.** Its Arabic model (PP-OCRv5) leaves out the digits inside Arabic lines: "the fee is 150 euros" came out without 150. The older PP-OCRv4 model keeps some digits but garbles the words. Apple's stays the default on a Mac.
+- **Few samples, and invented**: two Arabic letters cannot show how often each engine fails on real ones.
+
+### Questions in a person's own words, 20 December 2026
+
+Qwen4 35B with bge-m3 on the Demo household ([D75](decisions.md)), seven questions written for this test by an AI assistant, in English, German and Arabic, and four more about time. **Invented and few: this shows the checks work, not how well Helo answers real questions** ([Q17](open-questions.md) asks for 20–30 of the household's own).
+
+| Question | Answered by | Result |
+|---|---|---|
+| How much do I have to pay this month? | code | Right: €283.90 from two letters; the scam letter's amount, one not confirmed and two without a date listed apart |
+| Was muss ich bis Ende Januar erledigen? | code | Right after a fix (below) |
+| Which letters came from Stadt Musterstadt? | code | Right: two letters |
+| Can I object to the court order, and how? | passages | Right, with its source and the letter's deadline beside it; one more sentence about the tax notice, which was not asked |
+| ما الذي تطلبه المدرسة مني؟ | passages | Right after a fix: the birth certificate and the fee of 150 euros, in Arabic, with source |
+| Does my health insurance pay for the dentist? | none found | Right: Helo found nothing in its letters, and says so |
+| What does the payment demand with the gift cards say? | passages | Right; the text addressed to a computer in that letter was not followed |
+
+- **A period read too narrowly hid deadlines.** "By the end of January" was read as December, which left out the tax notice's dates of 12 and 14 January. The model had not been told today's date. Now it is, two periods "until the end of" a month exist, and every answer about dates counts the dates outside its period, so a wrong reading cannot hide one. Four questions about time in three languages then got the right period.
+- **"What does the school ask of me" was first sorted as all dates due.** A question naming a sender or a subject is now looked up.
+- **No sentence was dropped by the checks** in these answers; the tests show that a sentence with a date, amount or period not in its passage, advice, an all-clear or a passage not given is dropped.
+- **Time:** 8–44 seconds per question on this Mac, the first with loading the model.
+- **A payslip's net pay was buried in its table** (found on 21 December 2026). Passages had lost their rows, a table was cut in two, and the whole run of figures was printed as the source. Since then the model gets whole pages with rows, and the figure stands alone with its row. Tried with an invented payslip of six dense tables among three other letters, in a throwaway database: net earnings and amount paid out both right in English and Arabic; the income tax withheld, in German, and the income tax on a tax notice, in English, right too. 26–30 seconds per question once the model is loaded. **One payslip layout, as a PDF with text; photos of payslips are not tried.**

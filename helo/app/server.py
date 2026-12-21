@@ -26,11 +26,12 @@ from starlette.background import BackgroundTask
 
 from helo.db import Database
 from helo.reading.extract import ACTIONS, PROMPT_VERSION
+from helo.reading import meaning
 from helo.reading.models import Reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
-from . import bank, calendar, mail, queue, store
+from . import ask, bank, calendar, mail, queue, store
 from .export import export
 from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
@@ -69,12 +70,14 @@ LOCAL = ("127.0.0.1", "localhost")
 
 def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] = (), secure: bool = False,
                acting_as: Person | None = None, work: bool = True, readers: Callable[[], list[Reader]] = installed_readers,
-               web: Path = WEB) -> FastAPI:
-    """`hosts`: further names and addresses it answers to, such as my-mac.local. `acting_as`: this computer only."""
+               web: Path = WEB, embedder: meaning.Embedder | None = None, can_embed: Callable[[], bool] | None = None) -> FastAPI:
+    """`hosts`: further names and addresses it answers to, such as your-mac.local. `acting_as`: this computer only."""
     if acting_as and set(hosts) - set(LOCAL):
         raise ValueError("Acting for a person without signing in is only allowed on this computer alone.")
     stop = threading.Event()
     auth = Auth(db)
+    embedder = embedder or meaning.Embedder()  # one process for the worker and for search
+    can_embed = can_embed or (lambda: meaning.installed())
     cookie = "__Host-helo" if secure else "helo"  # __Host-: only this exact address may set or read it
 
     @asynccontextmanager
@@ -83,9 +86,10 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         for leftover in (cache.root / "exports").glob("*.zip"):
             leftover.unlink(missing_ok=True)
         if work:
-            threading.Thread(target=Worker(db, cache, readers).run, args=(stop,), daemon=True, name="helo-worker").start()
+            threading.Thread(target=Worker(db, cache, readers, embedder, can_embed).run, args=(stop,), daemon=True, name="helo-worker").start()
         yield
         stop.set()
+        embedder.close()
 
     app = FastAPI(title="Helo", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     allowed = {f"{h}:{port}" for h in (*LOCAL, *hosts)}
@@ -247,6 +251,9 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             documents = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
             jobs = queue.active(conn)
             calendars = store.calendars(conn, person.user)
+            if can_embed():  # letters read before the model came, or by another model: their vectors are made in the background
+                for d in store.without_meaning(conn, embedder.model):
+                    queue.add(conn, d["id"], "meaning", embedder.model, [d["language"]])
         return {"documents": documents, "jobs": jobs, "model_ready": model.ready(), "calendars": calendars}
 
     @app.post("/api/documents")
@@ -264,6 +271,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
                                      served_date=served_date or None, user=person.user, concerns=concerns or None, replaces=replaces or None)
             explain_in = conn.execute("SELECT explain_in FROM users WHERE id = %s", [person.user]).fetchone()["explain_in"]
             queue.add(conn, row["id"], "read", usual_reader(), explain_in, person.user)
+        log.info("Letter %d: added (%s), waiting to be read", row["number"], f"{len(uploads)} file{'' if len(uploads) == 1 else 's'}")
         if replaces:
             cache.forget(person.household, UUID(replaces))
         return row
@@ -288,7 +296,65 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         if len(q) > 200:
             raise store.Refused("Search for fewer words.", "search_long")
         with db.household(person.household) as conn:
-            return store.search(conn, q, usual_reader(), type=type or None, start=start or None, end=end or None)
+            found = store.search(conn, q, usual_reader(), type=type or None, start=start or None, end=end or None)
+        for row in found:
+            row["by"] = "words"
+        if len(q.split()) < 2 or type or start or end or not can_embed():
+            return found  # one word is looked for as written; filters are exact, and meaning is not
+        try:
+            [vector] = embedder.embed([q])
+        except meaning.MeaningError as e:
+            log.info("Search by meaning not possible: %s", e)
+            return found
+        with db.household(person.household) as conn:
+            near = store.search_meaning(conn, vector, embedder.model, usual_reader())
+        seen = {row["id"] for row in found}
+        return found + [row | {"by": "meaning"} for row in near if row["id"] not in seen]
+
+    # --- Questions answered by code (R19, first layer) ---------------------------------------------------------------
+
+    @app.get("/api/ask/to-pay")
+    def to_pay(start: str = "", end: str = "", person_id: str = "", person: Person = Depends(who)):
+        """What the open letters ask to be paid. Amounts are not logged: they say what a letter is about."""
+        with db.household(person.household) as conn:
+            first, last = store._day(start or None, "first", past=False), store._day(end or None, "last", past=False)
+            if first and last and first > last:
+                raise store.Refused("The first day comes after the last day.", "period_reversed")
+            who_for = store._person(conn, person_id or None)
+            letters = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
+            return ask.to_pay(conn, letters, usual_reader(), start=first, end=last, person=who_for)
+
+    @app.get("/api/questions")
+    def recent_questions(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return store.questions(conn)
+
+    @app.post("/api/questions")
+    async def new_question(request: Request, person: Person = Depends(who)):
+        """R19. What a person asks is not logged: it can say what their letters are about."""
+        body = await request.json()
+        with db.household(person.household) as conn:
+            language = conn.execute("SELECT language FROM users WHERE id = %s", [person.user]).fetchone()["language"]
+            row = store.add_question(conn, body.get("text") if isinstance(body, dict) else None, language, person.user)
+            queue.add_question(conn, row["id"], usual_reader(), language, person.user)
+        log.info("Question %s: asked, waiting for the worker", str(row["id"])[:4])
+        return row
+
+    @app.get("/api/questions/{id}")
+    def one_question(id: str, person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return store.question(conn, id)
+
+    @app.delete("/api/questions/{id}")
+    def forget_question(id: str, person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            store.delete_question(conn, id)
+        return {"ok": True}
+
+    @app.get("/api/ask/senders")
+    def senders(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            return ask.senders(store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION)))
 
     @app.get("/api/documents/{id}")
     def one(id: str, request: Request, person: Person = Depends(who)):
@@ -298,7 +364,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             out = d | {"pages": store.pages(conn, d["id"]), "answers": store.answers_by_document(conn, d["id"]).get(d["id"], {}),
                        "files": store.files(conn, d["id"], content=False),
                        "jobs": [j for j in queue.active(conn) if j["document_id"] == d["id"]], "reading": None,
-                       "history": store.history(conn, d["id"])}
+                       "history": store.history(conn, d["id"]), "look_alikes": ask.look_alikes(conn, d["id"], usual_reader())}
             if shown:
                 result = shown["result"]
                 out["reading"] = result | {"id": shown["id"], "detailed": shown["detailed"],

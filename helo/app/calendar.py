@@ -103,7 +103,7 @@ def fold(line: str) -> str:
 
 
 def ics(items: list[Due], language: str, link: str, now: datetime | None = None) -> str:
-    """`link`: the app's address, such as https://my-mac.local:8400. Every event links to its letter."""
+    """`link`: the app's address, such as https://your-mac.local:8400. Every event links to its letter."""
     w, actions, kinds = WORDS[language], ACTION[language], KIND[language]
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Helo//Letters//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",

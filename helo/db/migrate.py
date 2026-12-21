@@ -77,6 +77,12 @@ def setup(url: str | None = None) -> list[str]:
         conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(name), sql.Identifier(APP)))
         conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}").format(sql.Identifier(SCHEMA), sql.Identifier(OWNER)))
         conn.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
+        # pgvector is not trusted, so only the administrator may add it. Its functions work for everybody once it is there.
+        if not conn.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'").fetchone():
+            if not conn.execute("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'").fetchone():
+                raise DatabaseError("This PostgreSQL has no pgvector. Postgres.app includes it; elsewhere install pgvector first.")
+            conn.execute(sql.SQL("CREATE EXTENSION vector WITH SCHEMA {}").format(sql.Identifier(SCHEMA)))
+            done.append("Added pgvector, for search by meaning")
     done += migrate(url)
     return done
 

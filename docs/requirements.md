@@ -26,6 +26,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R11** Court papers, evictions, residence decisions and similar letters show a "get help from a person" message.
 - **R30** The user can choose between a brief and a deep explanation. The deep one goes through the whole document: what is happening, each question of a form with its answer, all payments, periods and people. What could not be read is listed, so that nothing is left out silently. Owner's request of 16 December 2026, for long forms. In the workbench since the same day.
 - **R38** Every answer in a form is explained together with its question. A wrong or swapped answer is worse than a missing one, so an answer Helo cannot read or assign is shown as such. Owner's request of 17 December 2026.
+- **R39** A letter added twice in different files, such as once as a PDF and once as a photo, is pointed out, so one deadline does not appear twice. Helo deletes nothing itself. In the family app since 20 December 2026 ([D72](decisions.md)).
 - **R31** The detailed explanation shows what such a letter normally answers, and which of these answers Helo did not find. A missing answer is described as "not found by Helo", never as a mistake in the letter. In the workbench since 17 December 2026.
 
 ## Deadlines and reminders
@@ -40,8 +41,8 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 ## Finding and asking
 
-- **R18** The user can search documents by text, sender, type and date. In the family app since 19 December 2026: every word must stand in a page, the letter's name or its sender, also as part of a word, in all three languages; filters for kind and date.
-- **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found.
+- **R18** The user can search documents by text, sender, type and date. In the family app since 19 December 2026: every word must stand in a page, the letter's name or its sender, also as part of a word, in all three languages; filters for kind and date. Since 20 December 2026, a search of two words or more also shows letters close in meaning, in any of the three languages, with the passage that matched ([D73](decisions.md)).
+- **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found. In the family app since 20 December 2026, the first questions are answered by code without a model ([D71](decisions.md)): how much the open letters ask for, in all or this or next month, for everybody or one person, with each amount's letter, page and words; and who writes to the household, with their letters. Since 20 December 2026 also in a person's own words ([D75](decisions.md)): every sentence of an answer names the passages of the letters it rests on, money and dates due are answered by code, and an answer with nothing found says what Helo found in the letters it has.
 - **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list.
 - **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.
 

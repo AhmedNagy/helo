@@ -13,6 +13,7 @@ from .explain import NO_REQUEST, ORDER, UNBACKED, deadline_sentences, facts_for_
 from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material
 from .important import important_points
 from .mac import MacError
+from .recognition import RecognitionError, engine as text_engine
 from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
@@ -67,6 +68,8 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         text = "\n".join(p.text for p in pages)
         language = language_of(text)
         source = "text in the file" if all(p.text_from == "file" for p in pages) else "text recognition"
+        # Which engine read the pictures: two engines read differently, so a reading names its own (rule 6)
+        result["text_recognition"] = None if source == "text in the file" else text_engine().version()
         done(f"{_count(len(pages), 'page')}, {source}, {LANGUAGES.get(language, 'unknown language')}")
 
         if language in LANGUAGES and language not in reader.languages:
@@ -123,7 +126,7 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
         missing = [LANGUAGES[t] for t in explain_in if "missing" in result["explanations"][t]]
         how = f", from notes on {letter.parts} parts" if letter.parts > 1 else ""
         done(", ".join(done_in + [f"{m} missing" for m in missing]) + how, ok=not missing)
-    except (ReaderError, MacError, UnreadableFile) as e:
+    except (ReaderError, MacError, RecognitionError, UnreadableFile) as e:
         result["error"] = str(e)
         done(str(e), ok=False)
     result["seconds"] = round(sum(s["seconds"] for s in result["steps"]), 1)

@@ -58,6 +58,8 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Open the workbench without touching the private folder | `uv run helo-eval workbench --demo` |
 | Read the invented samples, then score them | `uv run helo-eval read --demo`, then `uv run helo-eval score --demo` |
 | List usable models | `uv run helo-eval readers` |
+| Fetch PaddleOCR's models into `models/paddleocr`, once | `uv run python -m helo.reading.recognition install` |
+| Read pages with another text recognition | `HELO_TEXT_RECOGNITION=paddleocr` or `apple` before a command |
 | Rebuild the invented samples | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
 | Set up the family app's database | `uv run helo setup` (needs Postgres.app) |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |

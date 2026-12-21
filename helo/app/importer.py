@@ -13,7 +13,7 @@ from uuid import UUID
 
 from evaluation.store import Store
 from helo.db import Database
-from helo.reading.pages import INDEX, load_pages
+from helo.reading.pages import index_name, load_pages
 
 from . import store
 from .cache import Cache
@@ -61,7 +61,7 @@ def import_letters(db: Database, cache: Cache, household: UUID, user: UUID, sour
 def _pages(db: Database, cache: Cache, household: UUID, document: UUID, files: list[dict], old) -> None:
     """Pictures already made are copied. The text of the pages is kept for search when it was read the current way."""
     folder = cache.pages(household, document)
-    if not (old / INDEX).exists():
+    if not (old / index_name()).exists():
         return  # made again when somebody opens the letter, and kept for search at the next reading
     for item in old.iterdir():
         if item.is_file() and not item.name.startswith("."):

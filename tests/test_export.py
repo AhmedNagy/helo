@@ -56,7 +56,7 @@ def test_the_export_holds_the_originals_and_the_data_but_no_secrets(db, cache, h
     response = c.get("/api/export")
     assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
     z = zipfile.ZipFile(io.BytesIO(response.content))
-    assert sorted(z.namelist()) == ["README.txt", "calendars.json", "files/letter-0001-1.pdf", "letters.json", "people.json"]
+    assert sorted(z.namelist()) == ["README.txt", "calendars.json", "files/letter-0001-1.pdf", "letters.json", "people.json", "questions.json"]
     assert z.read("files/letter-0001-1.pdf") == PDF  # unchanged (R3)
     letters = json.loads(z.read("letters.json"))
     assert [l["id"] for l in letters] == [id] and letters[0]["files"][0]["name"] == "brief.pdf"

@@ -19,7 +19,7 @@ try:
 except ImportError:  # Windows: one program at a time
     fcntl = None
 
-from . import mac
+from . import recognition
 from .forms import put_back
 from .rows import ANSWER, UNREAD, empty_cells, gaps, join_rows
 
@@ -56,7 +56,14 @@ class Page:
         return "\n".join(l["text"] for l in self.lines)
 
 
-INDEX = "pages-9.json"  # raise when pages are read differently
+INDEX = "pages-9.json"  # raise when pages are read differently. Pages read by Apple's text recognition
+
+
+def index_name() -> str:
+    """The file that keeps a letter's pages. Each text recognition has its own, so pages read by one engine are never
+    taken for another's. Apple's keeps the name it always had."""
+    name = recognition.engine().id
+    return INDEX if name == "apple" else INDEX.replace(".json", f"-{name}.json")
 MOST_GAPS = 15  # on a page
 _locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
@@ -75,14 +82,14 @@ def load_pages(files: list[Path], folder: Path) -> list[Page]:
     """Render and read all files in order. The result is kept in `folder` and reused."""
     folder.mkdir(parents=True, exist_ok=True)
     with _alone(folder):
-        index = folder / INDEX
+        index = folder / index_name()
         if not index.exists():
             with tempfile.TemporaryDirectory(dir=folder) as tmp:
                 pages = _read_pages(files, Path(tmp))
-                (Path(tmp) / INDEX).write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
+                (Path(tmp) / index.name).write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
                 for p in pages:
                     (Path(tmp) / p.image).replace(folder / p.image)
-                (Path(tmp) / INDEX).replace(index)  # last, so it only exists when everything else is complete
+                (Path(tmp) / index.name).replace(index)  # last, so it only exists when everything else is complete
         return [Page(**p) for p in json.loads(index.read_text())]
 
 
@@ -105,7 +112,7 @@ def _read_pages(files: list[Path], folder: Path) -> list[Page]:
             pages.append(Page(**p))
     for page, (signs, filled) in zip(pages, found):
         if page.text_from == "image":
-            page.lines = mac.run("ocr", str(folder / page.image))["lines"]
+            page.lines = recognition.engine().lines(folder / page.image)
         rows = join_rows(page.lines)
         if page.text_from == "image":
             rows = _read_again(rows, signs, folder, page.image)
@@ -139,7 +146,7 @@ def _read_again(lines: list[dict], signs: list[dict], folder: Path, name: str) -
             sheet = Image.new("RGB", (part.width + 2 * around, part.height + 2 * around), part.getpixel((2, 2)))
             sheet.paste(part, (around, around))
             sheet.save(cut)
-            found = mac.run("ocr", str(cut))["lines"]
+            found = recognition.engine().lines(cut)
             cut.unlink()
             text = _one_reading(found)
             edge, tall = (y2 - y1) / 4, (y2 - y1) / picture.height / 2

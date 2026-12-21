@@ -160,6 +160,7 @@ export interface Letter {
   invented: boolean;
   concerns: string | null;
   history: Change[];
+  look_alikes: { id: string; number: number; title: string; done: boolean }[];
   pages: { number: number; width: number; height: number; text_from: string }[];
   answers: Record<string, string>;
   files: { position: number; kind: string; name: string; size: number }[];
@@ -200,4 +201,74 @@ export interface Found {
   added_at: string;
   done: boolean;
   passage: { page: number; text: string } | null;
+  /** How it was found: its words stand in the letter, or a passage is close in meaning (R18, R19). */
+  by: "words" | "meaning";
+}
+
+/** An amount an open letter asks for, and whether code added it to the total (R19). */
+export interface ToPayItem {
+  document: string;
+  number: number;
+  title: string;
+  type: string | null;
+  sender: string | null;
+  amount: string;
+  page: number | null;
+  source_text: string;
+  date: string | null;
+  date_certain: boolean;
+  counted: boolean;
+  not_counted: "unsure" | "several" | "careful" | "no_date" | "unread" | null;
+}
+
+export interface ToPay {
+  start: string | null;
+  end: string | null;
+  totals: { currency: string; amount: string }[];
+  items: ToPayItem[];
+}
+
+export interface Sender {
+  name: string;
+  open: number;
+  newest: string | null;
+  letters: { id: string; number: number; title: string; type: string | null; date: string | null; done: boolean }[];
+}
+
+/** A date due as code read it, beside an answer. */
+export interface DueDate {
+  document: string;
+  number: number;
+  title: string;
+  type: string | null;
+  action: string;
+  date: string;
+  confirmed: boolean;
+  careful: boolean;
+}
+
+/** What Helo found for a question in a person's own words (R19). Every sentence names its sources. */
+export interface QuestionAnswer {
+  kind?: "to_pay" | "due" | "from_sender" | "find";
+  sender?: string | null;
+  sender_not_found?: string | null;
+  to_pay?: ToPay;
+  dates?: DueDate[];
+  outside?: number;
+  letters?: Sender["letters"];
+  /** Figures and names asked for, each found by code in its row (absent in answers before 21 December 2026). */
+  values?: { name: string; term: string; value: string; amount: string | null; currency: string | null; source: number; rows: string[] }[];
+  sentences?: { text: string; sources: number[]; quote?: { source: number; rows: string[] } | null }[];
+  sources?: { n: number; document: string; number: number; title: string; type: string | null; sender: string | null; page: number; text: string }[];
+  dropped?: number;
+  error?: string;
+}
+
+export interface AskedQuestion {
+  id: string;
+  text: string;
+  language: string;
+  asked_at: string;
+  state: "waiting" | "answered" | "failed";
+  answer: QuestionAnswer | null;
 }

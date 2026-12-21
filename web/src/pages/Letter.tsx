@@ -141,7 +141,7 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
         <h1>{name(letter, t, r.type)}</h1>
         {sender ? <p className="from">{["identity_document", "certificate"].includes(r.type ?? "") ? t.view.issuedBy : t.view.from} <bdi>{sender}</bdi></p> : null}
       </div>
-      {letter.invented ? <p className="muted">{t.view.example}</p> : letter.done ? <div><Mark tone="good">{t.view.youAreDone}</Mark></div> : null}
+      {letter.invented ? <p className="badge">{t.view.example}</p> : letter.done ? <div><Mark tone="good">{t.view.youAreDone}</Mark></div> : null}
       {job ? (
         <div className="working" role="status"><Spinner /><div><strong>{t.read.again}</strong><p className="muted">{t.read.againHelp}</p></div></div>
       ) : !letter.invented && (r.old || !r.usual) ? (
@@ -152,6 +152,12 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
           <p><strong>{r.poor_photo.kind === "empty" ? t.view.poorEmpty(r.poor_photo.page) : t.view.poorUnclear(r.poor_photo.page)}</strong></p>
           <p>{t.view.poorHelp}</p>
           <div><Link className="button main" to={`/add?replaces=${letter.id}`}>{t.view.newPhoto}</Link></div>
+        </Notice>
+      ) : null}
+      {letter.look_alikes?.length ? (
+        <Notice tone="check">
+          <p>{t.view.lookAlike(list(letter.look_alikes.map((x) => `${t.letter} ${x.number}`)))}</p>
+          <ul>{letter.look_alikes.map((x) => <li key={x.id}><Link to={`/letters/${x.id}`}>{t.letter} {x.number}</Link></li>)}</ul>
         </Notice>
       ) : null}
       {r.bank_changed ? (
@@ -292,7 +298,7 @@ function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter
   return (
     <article className={`due${answer && !careful ? "" : " open"}`}>
       <div>
-        <div className="what">{t.todo[x.action] ?? t.todo.other}{german ? <span className="muted"> ({german})</span> : null}</div>
+        <div className="what">{t.todo[x.action] ?? t.todo.other}{german ? <> <bdi className="muted" lang="de">({german})</bdi></> : null}</div>
         <div className="when num">{date ? when(x.action, day(date, true), t) : t.date.unclear}</div>
         {date ? <div className="muted">{daysLeft(date)}</div> : null}
         {careful ? <div><Mark tone="bad">{t.deadline.fromSuspicious}</Mark></div>

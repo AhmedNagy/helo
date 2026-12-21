@@ -28,7 +28,7 @@ RENEW_DAYS = 30
 
 
 def local_name() -> str:
-    """This computer's name in the home network, such as my-mac.local. macOS announces it by itself (Bonjour)."""
+    """This computer's name in the home network, such as your-mac.local. macOS announces it by itself (Bonjour)."""
     if sys.platform == "darwin":
         try:
             name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()

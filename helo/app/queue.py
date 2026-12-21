@@ -21,10 +21,19 @@ def add(conn: psycopg.Connection, document: UUID, kind: str, reader: str, langua
     return row["id"] if row else None
 
 
+def add_question(conn: psycopg.Connection, question: UUID, reader: str, language: str, user: UUID | None = None) -> int:
+    row = conn.execute("""INSERT INTO jobs (question_id, kind, reader, languages, requested_by) VALUES (%s, 'question', %s, %s, %s)
+                          RETURNING id""", [question, reader, [language], user]).fetchone()
+    conn.execute(f"NOTIFY {CHANNEL}")
+    return row["id"]
+
+
 def active(conn: psycopg.Connection) -> list[dict]:
-    """Waiting and running jobs of this household, oldest first. Jobs of other households stay invisible."""
+    """Waiting and running jobs of this household, oldest first. Jobs of other households stay invisible.
+
+    Making vectors for search by meaning, and answering questions, are left out: they are not work on a letter."""
     rows = conn.execute("""SELECT id, document_id, kind, languages, state, step, created_at FROM jobs
-                            WHERE state IN ('waiting', 'running') ORDER BY created_at, id""").fetchall()
+                            WHERE state IN ('waiting', 'running') AND kind NOT IN ('meaning', 'question') ORDER BY created_at, id""").fetchall()
     return rows
 
 

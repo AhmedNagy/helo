@@ -17,10 +17,12 @@ export function SearchBox() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   return (
-    <form role="search" className="search-box" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/search?${new URLSearchParams({ q: q.trim() })}`); }}>
-      <input type="search" aria-label={t.search.label} placeholder={t.search.placeholder} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
-      <button>{t.search.button}</button>
-    </form>
+    <div className="search-area">
+      <form role="search" className="search-box" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/search?${new URLSearchParams({ q: q.trim() })}`); }}>
+        <input type="search" aria-label={t.search.label} placeholder={t.search.placeholder} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
+        <button>{t.search.button}</button>
+      </form>
+    </div>
   );
 }
 
@@ -32,6 +34,9 @@ export function SearchPage() {
   useTitle(t.search.title);
   const asked = Boolean(q || type || start || end);
   const { data, error, isFetching } = useQuery({ queryKey: ["search", q, type, start, end], queryFn: () => api.search(q!, type!, start!, end!), enabled: asked });
+
+  const byWords = (data ?? []).filter((d) => d.by !== "meaning");
+  const byMeaning = (data ?? []).filter((d) => d.by === "meaning");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -60,10 +65,10 @@ export function SearchPage() {
       {error ? <Notice tone="bad"><p>{problem(error, t)}</p></Notice> : null}
       {asked && data ? (
         <section className="block" aria-live="polite" aria-busy={isFetching}>
-          <h2>{t.search.results(data.length)}</h2>
-          {data.length ? (
+          <h2>{t.search.results(byWords.length)}</h2>
+          {byWords.length ? (
             <ul className="letters">
-              {data.map((d) => (
+              {byWords.map((d) => (
                 <li key={d.id} className={d.done ? "over" : undefined}>
                   <Link to={`/letters/${d.id}`}>
                     <span className="what">{name({ title: d.title, result: null }, t, d.type)}</span>
@@ -75,7 +80,24 @@ export function SearchPage() {
               ))}
             </ul>
           ) : <Notice><p>{t.search.none}</p></Notice>}
-          {data.length >= 50 ? <p className="small muted">{t.search.many}</p> : null}
+          {byWords.length >= 50 ? <p className="small muted">{t.search.many}</p> : null}
+        </section>
+      ) : null}
+      {asked && byMeaning.length ? (
+        <section className="block">
+          <h2>{t.search.meaningTitle}</h2>
+          <p className="small muted">{t.search.meaningHelp}</p>
+          <ul className="letters">
+            {byMeaning.map((d) => (
+              <li key={d.id} className={d.done ? "over" : undefined}>
+                <Link to={`/letters/${d.id}`}>
+                  <span className="what">{name({ title: d.title, result: null }, t, d.type)}</span>
+                  {d.sender ? <span dir="auto">{d.sender}</span> : null}
+                  {d.passage ? <span className="passage small" dir="auto"><span className="muted">{t.search.page(d.passage.page)}: </span>{d.passage.text}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </>

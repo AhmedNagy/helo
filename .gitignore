@@ -40,3 +40,6 @@ build/
 
 # Results for the invented samples
 .helo-work/
+
+# Local models, downloaded, never committed
+/models/

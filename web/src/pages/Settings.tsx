@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { api } from "../api";
 import { LANGS, useWords, type Lang } from "../i18n";
 import { useMe } from "../queries";
@@ -32,7 +32,6 @@ export function Settings() {
   const explain = new Set(me.user.explain_in);
   return (
     <>
-      <Link className="back" to="/">{t.myLetters}</Link>
       <h1>{t.setup.title}</h1>
       <section className="panel">
         <h2>{t.setup.appLanguage}</h2>

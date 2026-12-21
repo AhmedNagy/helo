@@ -18,6 +18,8 @@ export interface Words {
   day: (iso: string | null | undefined, weekday?: boolean) => string;
   daysLeft: (iso: string) => string;
   money: (value: string) => string;
+  /** An amount whose currency the letter does not name. */
+  number: (value: string) => string;
   list: (items: string[]) => string;
 }
 
@@ -50,6 +52,7 @@ export function words(lang: Lang): Words {
         return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(number)} ${currency ?? ""}`.trim();
       }
     },
+    number: (value) => new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(Number(value)),
     list: (items) => lists.format(items),
   };
 }

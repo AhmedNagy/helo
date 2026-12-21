@@ -3,13 +3,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
-import type { Letter, Me, Overview, Person, Summary } from "./types";
+import type { Letter, Me, Overview, Person, Summary, ToPay } from "./types";
 
 const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"], is_admin: true }, model_ready: true, signed_in: true,
   versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
 
 const LETTER: Letter = {
-  id: "l1", number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-10", done: false, invented: false, concerns: null, history: [],
+  id: "l1", number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-10", done: false, invented: false, concerns: null, history: [], look_alikes: [],
   pages: [{ number: 1, width: 800, height: 1100, text_from: "file" }], answers: {}, files: [], jobs: [],
   reading: {
     id: "r1", error: null, type: "invoice", reader: { id: "m", name: "Qwen" }, help_reasons: [], old: false, usual: true, also_found: [], detailed: {},
@@ -18,6 +18,29 @@ const LETTER: Letter = {
     explanations: { en: { summary: "A bill.", request: "Pay it.", important: { points: [], left_out: [] } } },
   },
 };
+
+const TO_PAY: ToPay = {
+  start: null, end: null, totals: [{ currency: "EUR", amount: "462.40" }],
+  items: [
+    { document: "l1", number: 4, title: "", type: "invoice", sender: "Stadtwerke", amount: "312.40 EUR", page: 1, source_text: "Bitte zahlen Sie 312,40 €",
+      date: "2099-01-15", date_certain: false, counted: true, not_counted: null },
+    { document: "l2", number: 5, title: "", type: "payment_reminder", sender: "Gebührenstelle", amount: "89.90 EUR", page: 1, source_text: "89,90 €",
+      date: "2099-01-02", date_certain: true, counted: false, not_counted: "careful" },
+  ],
+};
+
+const ASKED = [
+  { id: "q1", text: "What does the tax office want?", language: "en", asked_at: "2026-12-20", state: "answered", answer: {
+    kind: "find", sender: null, sender_not_found: null, dropped: 1,
+    sentences: [{ text: "The tax office has set the income tax for 2025.", sources: [1] }],
+    sources: [{ n: 1, document: "l1", number: 4, title: "", type: "tax_notice", sender: "Finanzamt", page: 1, text: "Bescheid für 2025 über Einkommensteuer" }],
+    dates: [{ document: "l1", number: 4, title: "", type: "tax_notice", action: "pay", date: "2099-01-14", confirmed: false, careful: false }] } },
+  { id: "q3", text: "What was the net pay?", language: "en", asked_at: "2026-12-20", state: "answered", answer: {
+    kind: "find", sentences: [], dates: [],
+    values: [{ name: "Net pay", term: "Netto-Verdienst", value: "2.345,67", amount: "2345.67", currency: "EUR", source: 1, rows: ["9010 Netto-Verdienst 2.345,67"] }],
+    sources: [{ n: 1, document: "l3", number: 6, title: "", type: "payslip", sender: "Beispiel Handel GmbH", page: 1, text: "Lohnsteuer 222,22\n9010 Netto-Verdienst 2.345,67" }] } },
+  { id: "q2", text: "What about child benefit?", language: "en", asked_at: "2026-12-19", state: "answered", answer: { kind: "find", sources: [], sentences: [] } },
+];
 
 let overview: Overview;
 let people: Person[];
@@ -62,7 +85,14 @@ beforeEach(() => {
     if (url === "/api/calendars") return reply([]);
     if (url === "/api/read-again") return reply(method === "POST" ? { queued: 0 } : { letters: 0 });
     if (url.startsWith("/api/search?")) return reply([{ id: "l1", number: 4, title: "", type: "invoice", sender: "Stadtwerke", arrival_date: "2026-12-01",
-      added_at: "2026-12-02", done: false, passage: { page: 2, text: "… Jahresabrechnung Strom 2026 …" } }]);
+      added_at: "2026-12-02", done: false, passage: { page: 2, text: "… Jahresabrechnung Strom 2026 …" }, by: "words" },
+      { id: "l7", number: 7, title: "", type: "tax_notice", sender: "Finanzamt", arrival_date: "2026-12-08", added_at: "2026-12-08", done: false,
+        passage: { page: 1, text: "Gegen diesen Bescheid ist der Einspruch gegeben." }, by: "meaning" }]);
+    if (url.startsWith("/api/ask/to-pay?")) return reply(TO_PAY);
+    if (url === "/api/questions" && method === "POST") return reply({ id: "q9", text: "Kindergeld?", language: "en", asked_at: "2026-12-20", state: "waiting", answer: null });
+    if (url === "/api/questions") return reply(ASKED);
+    if (url === "/api/ask/senders") return reply([{ name: "Stadtwerke", open: 1, newest: "2026-12-01",
+      letters: [{ id: "l1", number: 4, title: "", type: "invoice", date: "2026-12-01", done: false }] }]);
     if (url === "/api/me/devices") return reply([]);
     if (url === "/api/household" && method === "DELETE") return reply({ ok: true });
     if (url === "/api/documents/l1") return reply(LETTER);
@@ -198,6 +228,9 @@ describe("the family app", () => {
     expect(await screen.findByText("Strom", { selector: "mark" })).toBeInTheDocument();
     expect(screen.getByText("Stadtwerke")).toBeInTheDocument();
     expect(sent.find((s) => s.url.startsWith("/api/search?"))!.url).toContain("q=strom&type=invoice");
+    expect(screen.getByText("Close in meaning")).toBeInTheDocument();
+    expect(screen.getByText("Gegen diesen Bescheid ist der Einspruch gegeben.")).toBeInTheDocument();
+    expect(screen.getByText("1 letter")).toBeInTheDocument();  // the count is of letters with the words
     await user.click(screen.getByRole("link", { name: /Bill/ }));
     await waitFor(() => expect(window.location.pathname).toBe("/letters/l1"));
   });
@@ -212,5 +245,50 @@ describe("the family app", () => {
     } finally {
       LETTER.reading!.bank_changed = null;
     }
+  });
+
+  it("adds up only what code can vouch for, and says why an amount is left out (R19)", async () => {
+    const user = userEvent.setup();
+    show("/ask");
+    expect(await screen.findByText("€462.40")).toBeInTheDocument();
+    expect(screen.getByText("Not added to the total")).toBeInTheDocument();
+    expect(screen.getByText("This letter shows signs of a scam.")).toBeInTheDocument();
+    expect(screen.getAllByText("Please confirm the date").length).toBeGreaterThan(0);
+    expect(screen.getByText("Bitte zahlen Sie 312,40 €")).toBeInTheDocument();  // rule 6: where the amount was read
+    expect(document.body.textContent).not.toMatch(/nothing (is )?(due|to pay)|you (should|must) pay/i);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    await waitFor(() => expect(sent.some((s) => /\/api\/ask\/to-pay\?start=\d{4}-\d{2}-01&end=\d{4}-\d{2}-\d{2}/.test(s.url))).toBe(true));
+    expect(screen.getByText("Stadtwerke", { selector: ".what" })).toBeInTheDocument();
+  });
+
+  it("points out a letter that looks like one already added, and deletes nothing itself", async () => {
+    LETTER.look_alikes = [{ id: "l9", number: 9, title: "", done: false }];
+    try {
+      show("/letters/l1");
+      expect(await screen.findByText(/This looks like Letter 9/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Letter 9" })).toHaveAttribute("href", "/letters/l9");
+      expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    } finally {
+      LETTER.look_alikes = [];
+    }
+  });
+
+  it("answers a question with its sources and the letter's dates beside it, and says when it found nothing (R19)", async () => {
+    const user = userEvent.setup();
+    show("/ask");
+    expect(await screen.findByText("The tax office has set the income tax for 2025.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "1" })[0]).toHaveAttribute("href", "#q1-1");
+    expect(screen.getByText("Bescheid für 2025 über Einkommensteuer")).toBeInTheDocument();
+    expect(screen.getByText("Helo left out one sentence it could not find in your letters.")).toBeInTheDocument();
+    expect(screen.getByText("Dates in these letters")).toBeInTheDocument();
+    expect(screen.getByText("Helo found nothing about this in the letters it has. It only knows the letters it was given.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/nothing is due|you should/i);
+    // A figure asked for stands alone, with its own row beside it. The page it is from is folded
+    expect(screen.getByText("€2,345.67")).toBeInTheDocument();
+    expect(screen.getByText("9010 Netto-Verdienst 2.345,67")).toBeVisible();
+    expect(screen.getByText(/Lohnsteuer 222,22/).closest("details")).not.toHaveAttribute("open");
+    await user.type(screen.getByRole("textbox", { name: "Ask about your letters" }), "Kindergeld?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() => expect(sent.find((x) => x.url === "/api/questions" && x.method === "POST")?.body).toEqual({ text: "Kindergeld?" }));
   });
 });

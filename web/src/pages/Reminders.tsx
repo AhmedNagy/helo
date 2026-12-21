@@ -113,7 +113,7 @@ export function CalendarWarnings({ calendars }: { calendars: Calendar[] }) {
   const stale = calendars.filter((c) => c.stale);
   if (!calendars.length) {
     return (
-      <div className="row small muted reminder-hint">
+      <div className="reminder-hint">
         <span>{t.reminders.none}</span> <Link to="/settings#reminders">{t.reminders.setUp}</Link>
       </div>
     );

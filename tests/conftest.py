@@ -1,1 +1,9 @@
+import pytest
+
 from database import admin_url, clean, database_name, db  # noqa: F401 - fixtures for the tests that need PostgreSQL
+
+
+@pytest.fixture(autouse=True)
+def no_embedding_model(monkeypatch):
+    """Tests behave the same whether or not this computer has the model for search by meaning. test_meaning brings its own."""
+    monkeypatch.setattr("helo.reading.meaning.installed", lambda: False)

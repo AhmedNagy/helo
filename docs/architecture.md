@@ -116,6 +116,32 @@ flowchart TB
 | Certificates | `helo/app/tls.py`, `setup_page.py` | Helo's own certificate authority and the page phones install it from ([D59](decisions.md)) |
 | Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `user`, `status` |
 
+### Questions in a person's own words
+
+`helo/app/questions.py` ([D75](decisions.md)), the third layer of [Q17](open-questions.md). `POST /api/questions` stores the question in `questions` (`0007_questions.sql`) and queues a `question` job, a job without a letter. The worker:
+
+1. asks the model to sort the question into `PLAN_SCHEMA`: `to_pay`, `due`, `from_sender` or `find`, a period, a sender, a kind of letter and words to look for. A sender counts only when it clearly matches one of the household's; anything outside the form becomes `find`;
+2. answers `to_pay`, `due` and `from_sender` with code: `ask.to_pay`, `calendar.dues`, `ask.senders`;
+3. for `find`, takes up to four whole pages with their rows: those with the passages closest in meaning (`store.passages_near`), then those where any of the words stands (`store.search`). Letters of the kind the question names come first; the others follow only if those hold no answer. The model gives the figures or names asked for as values, and at most four sentences, each with its pages. `_value` finds each value in a row of its page, with the words that name it in that row or at most two above, and keeps those rows; dates are refused, they come from code. `explain.problems` checks each sentence against its own pages. What fails is dropped and counted, and pages the answer does not rest on are left out;
+4. stores the answer with its sources and, beside it, the deadlines of the letters it used, as code read them.
+
+The app asks every three seconds while a question waits. It shows the values first, then the sentences, then only the rows they rest on; the whole page is folded. Questions and answers are part of the export, go with the household, and are never logged.
+
+**On the console**, `helo serve` and `helo worker` print each step of a reading and of a question as it happens: what kind of question it is, how many letters and passages were searched, which letters and pages are read, what the model gave, why something was left out, and how long each took. Letters appear by number, questions by the start of their id. No word of a letter, a question or an answer is printed, so the console and the log files of the service can be shown to somebody else.
+
+### Text recognition
+
+`helo/reading/recognition.py` ([D74](decisions.md)) puts every engine behind one interface: a picture of a page in, lines out, each with text, confidence, a box from the top left, its slope and its words. The rest of the reading never knows which engine read the page. Two engines exist:
+
+- **Apple's** (`apple`), through the Swift helper, on a Mac. The default there.
+- **PaddleOCR** (`paddleocr`), PaddleOCR's models through ONNX Runtime with RapidOCR, on any computer. German and English with PP-OCRv6, one model for Latin script; Arabic with PP-OCRv5's Arabic model. A page is read as Latin script first; when a quarter of the lines found come back empty or doubtful, it is read as Arabic too. The five model files are in `models/paddleocr`, pinned by SHA-256, fetched once by `uv run python -m helo.reading.recognition install`. Reading never downloads.
+
+`HELO_TEXT_RECOGNITION` chooses the engine. Each reading records the engine's version in `text_recognition`, and each engine keeps its own page cache (`pages.index_name`), so pages read by one are never taken for another's. A new engine is one class and one line in `ENGINES`.
+
+### The look of the app
+
+`web/src/styles.css` holds one design system for every screen, revised on 20 December 2026: spacing in steps of 4 px, three corner radii, two depths, and one look each for cards, notices, buttons, segmented choices, fields, fold-outs, badges and status marks. The header leads to the three places of the app, Letters, Questions and Settings, and marks where you are; a letter, adding one and search belong to Letters and have a way back. Everything mirrors for Arabic through start and end instead of left and right, chevrons included, and German legal terms inside Arabic text are isolated so they keep their order. Colours meet WCAG AA in light and dark (R27); a new colour pair needs the same check.
+
 ### How households are kept apart
 
 Rule 9 is kept by the database, so that a bug in Helo cannot show one family's letters to another ([D54](decisions.md)).
@@ -133,7 +159,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 
 - **Passwords** are kept as Argon2id hashes, at least 10 characters. A wrong name and a wrong password get the same answer and take the same time. Five wrong tries for a name, or twenty from one device, wait 15 minutes ([D60](decisions.md)).
 - **Sessions.** Signing in sets a random token in a cookie that scripts cannot read, that is sent only over the encrypted connection, and only to this exact address (`__Host-helo`, `SameSite=Strict`). The database keeps only the token's SHA-256. A device stays signed in for 90 days after its last use and a year at most. Each person sees their devices in the settings and can sign any of them out. A new password signs out every other device.
-- **Encryption** ([D59](decisions.md)). `helo serve --network` makes, once, a certificate authority in the data folder (`tls/`, key readable by this user only). It may only vouch for names ending in `.local`, for `localhost` and for private addresses, and says so in a critical part of the certificate. With it Helo signs a certificate for this computer's Bonjour name, such as `my-mac.local`, and its address in the home network, and makes a new one when the address changes or a month is left.
+- **Encryption** ([D59](decisions.md)). `helo serve --network` makes, once, a certificate authority in the data folder (`tls/`, key readable by this user only). It may only vouch for names ending in `.local`, for `localhost` and for private addresses, and says so in a critical part of the certificate. With it Helo signs a certificate for this computer's Bonjour name, such as `your-mac.local`, and its address in the home network, and makes a new one when the address changes or a month is left.
 - **The setup page** on the next port (8401) is the only unencrypted one. It offers the authority's certificate, its fingerprint to compare with the terminal, and the steps for iPhone and Android in three languages. Everything else asked there is sent to the encrypted address.
 - **On this computer alone**, `helo serve --as NAME` acts for one person without signing in, for development ([D56](decisions.md)). With `--network` it is refused.
 - **Signing in, out, wrong tries, password changes, opening and downloading a letter** are written to the access log.
@@ -155,7 +181,24 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 
 ### Search
 
-`store.search` (R18) finds letters in which every word stands, in a page's text, the letter's name or the sender Helo read, case aside and also inside a word, so "rechnung" finds "Stromrechnung". Trigram indexes (`pg_trgm`, `0005_search.sql`) keep it quick and work for Arabic as for German. Signs such as `%` count as text. Filters: the kind of letter and a span of arrival dates. Each result carries about 160 characters around the first word found, as plain text with its page. The words searched for are never logged. Search by meaning, with vectors, would come with questions about the letters ([Q17](open-questions.md), [choosing models](#choosing-models-by-language)).
+`store.search` (R18) finds letters in which every word stands, in a page's text, the letter's name or the sender Helo read, case aside and also inside a word, so "rechnung" finds "Stromrechnung". Trigram indexes (`pg_trgm`, `0005_search.sql`) keep it quick and work for Arabic as for German. Signs such as `%` count as text. Filters: the kind of letter and a span of arrival dates. Each result carries about 160 characters around the first word found, as plain text with its page. The words searched for are never logged.
+
+**By meaning** ([D73](decisions.md), `helo/reading/meaning.py`, `0006_meaning.sql`): each page's text is cut into passages of about 700 characters that end after a sentence and overlap by one sentence; a passage keeps its page and where it starts. bge-m3 turns each into a vector of 1,024 numbers in Unsloth's Python, in the sandbox without network, and the vectors go into `passages` with the model and version that made them. The worker makes them after each reading (a `meaning` job, which the app does not show as work on the letter), and the overview queues them for letters that have none for the current model, so a new model fills in by itself. A search of two words or more turns the words into a vector too, finds the closest passage of each letter of the household by cosine similarity, exactly and without an approximate index, and lists the letters within 0.05 of the closest one, none below 0.45, after the letters with the words ([measured](evaluation.md#search-by-meaning-20-december-2026)). The model's files are in `models/bge-m3` with a `REVISION` file naming the pinned version, kept out of git; a copy of another version is not used, and Helo looks nowhere else ([D73](decisions.md)). The server and the worker share one model process, which ends after ten idle minutes.
+
+### Questions answered by code
+
+`helo/app/ask.py` (R19, [D71](decisions.md)) answers fixed questions from the facts of the reading a person sees, with no model. `GET /api/ask/to-pay` lists the amounts the open letters ask for (`facts.kind = 'amount'`, `detail = 'payment_due'`) with their page and words, the earliest payment date (a person's answer first), and a total per currency of the amounts it can vouch for. Every other amount carries why it was left out: `unsure`, `several`, `careful`, `no_date` or `unread`. `GET /api/ask/senders` groups the letters by sender. The app shows both at `/ask`. `ask.look_alikes` compares a letter's whole text with the household's other letters by trigram similarity, and the letter's page lists those at 0.8 or more with the same printed date ([D72](decisions.md)).
+
+### Lessons from paperless-ngx
+
+[Paperless-ngx](https://docs.paperless-ngx.com) is a mature open-source archive for documents, with local AI since version 3 (July 2026). Helo does not copy it, but takes these lessons, checked on 20 December 2026:
+
+- **Vectors record their model.** Paperless-ngx must rebuild its whole AI index when the embedding model changes. Helo stores the model with each vector, rebuilds as a background job, and uses word search until it is done.
+- **One store.** Its search index lives in files beside the database and can break apart from it. Helo keeps text, facts and vectors in PostgreSQL: one transaction, one backup, one row security.
+- **Duplicates by content, not only by file** ([D72](decisions.md)).
+- **Backups while running.** Its documentation asks to stop it for a backup. `helo backup` uses pg_dump, which takes a consistent snapshot while Helo runs.
+- **Stored secrets stay with their server.** A flaw in its mail settings (CVE-2026-71244) let a request send a saved mail password to another server. When Helo fetches mail, a saved password will only ever go to the server it was saved for.
+- **Suggestions wait for a person.** Paperless-ngx can apply AI suggestions by itself. Helo never acts on what a model read without showing it, and never on deadlines (rules 4 and 5).
 
 ### Choosing models by language
 
@@ -194,6 +237,7 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 |---|---|
 | `helo/deadlines/` | Calendar, rules, and combining a rule with what the letter says. No AI |
 | `helo/reading/` | `pages` (text with positions), `rows` (answers back to their questions), `forms` (ticks and filled-in fields), `look` (second reading of the picture), `extract` (what the model is asked), `check` (does it stand in the letter?), `explain`, `important` (what one needs to know besides deadlines), `deep` (the detailed explanation), `questions` (what such a letter normally answers), `models` (who may read what), `pipeline` |
+| `helo/reading/recognition.py` | Text recognition behind one switch: Apple's or PaddleOCR |
 | `helo/reading/mac/` | Apple's text recognition and built-in model, in Swift |
 | `helo/reading/unsloth/` | Uses models installed with the Unsloth app, without copying them |
 | `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
@@ -258,7 +302,7 @@ flowchart LR
     direction TB
     A1["Open it in a separate process<br/>render.py"] --> A2["Keep only text a person can see,<br/>report hidden text"]
     A2 --> A3{"Text in<br/>the file?"}
-    A3 -->|"no, a picture"| A4["Apple text recognition"]
+    A3 -->|"no, a picture"| A4["Text recognition<br/>Apple's or PaddleOCR"]
     A3 -->|"yes"| A5
     A4 --> A5["Answers back beside their questions<br/>rows.py, forms.py"]
   end

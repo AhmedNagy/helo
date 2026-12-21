@@ -1,115 +1,262 @@
-"""What a letter normally answers, with a pretend model. All letters are invented."""
+"""Questions in a person's own words (R19): the model sorts and words, code answers money and dates, every sentence
+rests on passages of the household's own letters, and nothing unchecked reaches the person."""
 
-from helo.reading.extract import TYPES
+import logging
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from database import household
+from helo.app import queue, questions, store
+from helo.app.auth import Person
+from helo.app.cache import Cache
+from helo.app.server import create_app
+from helo.app.worker import Worker
 from helo.reading.models import Reader, ReaderError
-from helo.reading.questions import GENERAL, KINDS, TITLES, Kind, Question, find_answers, kind_of
+from helo.reading.pages import Page
 
-KIND = Kind("Test", (Question("How did the job end?"), Question("How much was paid?", "money"), Question("When did it end?", "date"), Question("Who helps?")))
-POINTS = [{"text": "The bicycle was damaged in a fall.", "doubts": []}, {"text": "The repair was 1,860.00 EUR.", "doubts": ["It is doubtful."]},
-          {"text": "A repair was paid.", "doubts": []}]
-LINES = [(0, "Beispiel Handel GmbH"), (4, "☐ Zusammenstoß mit einem Auto"), (5, "☒ Sturz"), (6, "Ende: 30.11.2026"), (7, "Fragen an Frau Muster")]
+PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
+TODAY = date(2026, 12, 20)
+CURRENT = ("15", "1")
+TAX = "Einkommensteuer für 2025. Gegen diesen Bescheid ist der Einspruch gegeben. Die Frist beträgt einen Monat."
+RENT = "Ihre Miete steigt ab 01.03.2027 um 53,00 € auf 795,00 €. Bitte stimmen Sie bis zum 31.01.2027 zu."
 
 
-class Pretend(Reader):
-    def __init__(self, notes, lines=None, max_chars=24_000):
-        super().__init__("pretend", "Pretend", "1", True, max_chars)
-        self.notes, self.lines, self.prompts = notes, lines or {}, []
+class Model(Reader):
+    """Answers the form with `plan`, and the answer with `sentences`. Remembers what it was asked."""
+
+    def __init__(self, plan=None, sentences=(), values=()):
+        super().__init__("m", "Stand-in", "1", True, 10_000)
+        self.plan, self.sentences, self.values, self.prompts = plan or {}, list(sentences), list(values), []
 
     def ask(self, instructions, prompt, schema, max_tokens):
         self.prompts.append(prompt)
-        answers = self.notes if "Numbered notes" in prompt else self.lines
-        if answers == "broken":
-            raise ReaderError("broken")
-        return {"answers": [{"question": q, "numbers": n} for q, n in answers.items()]}
+        if schema is questions.PLAN_SCHEMA:
+            return {"kind": "find", "period": "any", "sender": "", "words": ""} | self.plan
+        return {"sentences": self.sentences, "values": self.values}
 
 
-def run(*a, **k):
-    reader = Pretend(*a, **k)
-    return reader, find_answers(reader, KIND, POINTS, LINES, "en", "de")
+def letter(conn, text, sender, *, amount=None, deadline=None, content=b"", type="invoice"):
+    id = store.add_document(conn, [store.Upload(PDF + content)], language="de")["id"]
+    facts = [{"id": 0, "kind": "sender", "value": sender, "page": 1, "source_text": sender, "certain": True, "found_by": "model"}]
+    if amount:
+        facts.append({"id": 1, "kind": "amount", "value": amount, "detail": "payment_due", "page": 1, "source_text": amount, "certain": True, "found_by": "model"})
+    result = {"reader": {"id": "m", "name": "m", "version": "1", "local": True}, "pipeline": CURRENT[0], "prompt": CURRENT[1],
+              "read_at": "2026-12-19T10:00:00", "steps": [], "error": None, "type": type, "facts": facts,
+              "deadlines": [{"action": deadline[0], "date": deadline[1], "certain": True, "critical": True}] if deadline else []}
+    store.save_reading(conn, id, result, [Page(1, "page-1.jpg", 100, 100, [{"text": row, "confidence": 1, "box": [0, 0, 1, 1]} for row in text.splitlines()], "file")])
+    return id
 
 
-def test_answers_are_points_first_and_then_lines_of_the_letter():
-    reader, out = run({1: [1], 2: [2]}, {3: [7], 4: [8]})
-    assert [(a["state"], a["points"], a["lines"]) for a in out] == [("explained", [0], []), ("explained", [1], []), ("in_letter", [], [6]), ("in_letter", [], [7])]
-    assert "How did the job end?" not in reader.prompts[1] and "When did it end?" in reader.prompts[1]  # only open questions are looked up
+@pytest.fixture
+def home(db, admin_url, clean):
+    id, user = household(admin_url, "home", "home")
+    with db.household(id) as conn:
+        ids = {"tax": letter(conn, TAX, "Finanzamt Musterstadt", amount="312.40 EUR", deadline=("pay", "2027-01-14"), content=b"tax"),
+               "rent": letter(conn, RENT, "Hausverwaltung Musterhof GmbH", deadline=("agree", "2027-01-31"), content=b"rent")}
+    return id, user, ids
 
 
-def test_an_answer_without_the_amount_or_date_is_none():
-    _, out = run({1: [1], 2: [3], 3: [1]}, {2: [1], 3: [8]})
-    assert [a["state"] for a in out] == ["explained", "not_found", "not_found", "not_found"]
+def ask(db, home, model, text="Was steht im Steuerbescheid?", language="en"):
+    with db.household(home[0]) as conn:
+        return questions.answer(conn, model, None, False, text, language, "m", CURRENT, today=TODAY)
 
 
-def test_invented_numbers_and_wrong_shapes_are_ignored():
-    _, out = run({1: [99, 0, -1, True, "1"], 9: [1], 2: None})
-    assert {a["state"] for a in out} == {"not_found"}
+# --- The form ---------------------------------------------------------------------------------------------------------
+
+def test_a_sender_is_matched_only_when_it_is_clear():
+    senders = ["Finanzamt Musterstadt", "Stadt Musterstadt", "Stadtwerke Musterstadt"]
+    assert questions.match_sender("finanzamt", senders) == "Finanzamt Musterstadt"
+    assert questions.match_sender("Bundesagentur", senders) is None
+    assert questions.match_sender("Musterstadt", senders) is None  # three fit equally: Helo does not pick one
 
 
-def test_an_empty_box_is_never_shown_as_an_answer():
-    reader, out = run({}, {1: [5]})
-    assert "Zusammenstoß mit" not in reader.prompts[1] and "☒ Sturz" in reader.prompts[1] and out[0]["state"] == "not_found"
+def test_periods_are_whole_months_and_years():
+    assert questions.period("this_month", TODAY) == (date(2026, 12, 1), date(2026, 12, 31))
+    assert questions.period("next_month", TODAY) == (date(2027, 1, 1), date(2027, 1, 31))
+    assert questions.period("last_year", TODAY) == (date(2025, 1, 1), date(2025, 12, 31))
+    assert questions.period("any", TODAY) == (None, None)
+    assert questions.period("until_end_of_next_month", TODAY) == (None, date(2027, 1, 31))  # overdue dates included
 
 
-def test_doubtful_points_come_last():
-    _, out = run({1: [2, 1]})
-    assert out[0]["points"] == [0, 1]
+def test_a_form_outside_the_choices_becomes_a_search():
+    plan = questions.plan(Model({"kind": "delete_everything", "period": "forever"}), "?", [], TODAY)
+    assert (plan.kind, plan.start, plan.end) == ("find", None, None)
 
 
-def test_a_failed_search_is_not_called_not_found():
-    _, out = run({1: [1]}, "broken")
-    assert [a["state"] for a in out] == ["explained", "not_checked", "not_checked", "not_checked"]
+# --- Answers by code ------------------------------------------------------------------------------------------------
+
+def test_money_is_added_up_by_code_and_the_model_writes_nothing(db, home):
+    model = Model({"kind": "to_pay"}, sentences=[{"text": "You must pay 1000 €.", "sources": [1]}])
+    got = ask(db, home, model, "How much do I have to pay?")
+    assert got["kind"] == "to_pay" and got["to_pay"]["totals"] == [{"currency": "EUR", "amount": "312.40"}]
+    assert "sentences" not in got and len(model.prompts) == 1  # only the form was asked
 
 
-def test_a_long_letter_is_searched_in_parts():
-    lines = [(i, f"Zeile {i} " + "x" * 90) for i in range(60)]
-    reader = Pretend({}, {4: [60]}, max_chars=4_000)
-    out = find_answers(reader, KIND, POINTS, lines, "en", "de")
-    assert len(reader.prompts) > 3 and out[3]["lines"] == [59]
+def test_dates_due_come_from_code_for_the_period_and_sender_asked(db, home):
+    got = ask(db, home, Model({"kind": "due", "period": "next_month", "sender": "Hausverwaltung"}))
+    assert got["sender"] == "Hausverwaltung Musterhof GmbH"
+    assert [(d["action"], d["date"]) for d in got["dates"]] == [("agree", date(2027, 1, 31))]
 
 
-def test_kinds():
-    assert set(KINDS) | {"information", "other"} == set(TYPES)
-    assert kind_of("other", ["Firma", "Arbeitsbescheinigung nach § 312 SGB III"]) is TITLES[0][1]
-    assert kind_of("other", ["Firma", "Arbeitsbescheinigung bitte bis Montag schicken."]) is GENERAL
-    assert kind_of("other", ["Bitte senden Sie uns die Arbeitsbescheinigung"]) is GENERAL
-    assert kind_of("invoice", []) is KINDS["invoice"] and kind_of(None, []) is GENERAL
+def test_dates_outside_the_period_are_counted_so_a_narrow_reading_hides_nothing(db, home):
+    got = ask(db, home, Model({"kind": "due", "period": "this_month"}))  # asked "by the end of January", read as December
+    assert got["dates"] == [] and got["outside"] == 2
 
 
-def test_no_question_asks_for_a_deadline_or_gives_advice():
-    for kind in (GENERAL, *KINDS.values(), *(k for _, k in TITLES)):
-        assert 4 <= len(kind.questions) <= 12
-        for q in kind.questions:
-            assert q.needs in ("", "money", "date")
-            assert not any(w in q.text.lower() for w in ("by when", "until when", "deadline", "should you object", "should you pay"))
+def test_a_sender_the_household_does_not_have_is_said_so(db, home):
+    got = ask(db, home, Model({"kind": "from_sender", "sender": "Jobcenter"}))
+    assert got["sender"] is None and got["sender_not_found"] == "Jobcenter" and got["kind"] == "find"
 
 
-def test_a_special_subject_must_be_named_in_the_letter():
-    """Qwen answered whether the job was interrupted with a sentence that only named its beginning and end."""
-    kind = Kind("Test", (Question("Was the job interrupted?", "", "unterbr"),))
-    for source, own, state in (("vom 01.04.2021 bis 30.11.2026", "de", "not_found"), ("Unterbrechung: keine", "de", "explained"), ("انقطاع", "ar", "explained")):
-        points = [{"text": "It ran from 01.04.2021 to 30.11.2026.", "doubts": [], "source_text": source}]
-        assert find_answers(Pretend({1: [1]}), kind, points, [], "en", own)[0]["state"] == state
+# --- Answers from passages --------------------------------------------------------------------------------------------
+
+def test_a_sentence_resting_on_its_passage_is_kept_with_its_source_and_the_letters_deadline(db, home):
+    model = Model({"words": "Einspruch"}, [{"text": "You can object to the tax notice (Einspruch).", "quote": "ist der Einspruch gegeben", "sources": [1]}])
+    got = ask(db, home, model)
+    assert got["sentences"] == [{"text": "You can object to the tax notice (Einspruch).", "sources": [1], "quote": {"source": 1, "rows": [TAX]}}]
+    [source] = got["sources"]
+    assert source["document"] == home[2]["tax"] and source["page"] == 1 and "Einspruch" in source["text"]
+    assert [(d["action"], d["date"]) for d in got["dates"]] == [("pay", date(2027, 1, 14))]  # by code, beside the answer
+    assert '"""' in model.prompts[-1] and "Einspruch" in model.prompts[-1]  # the letter goes in fenced, as data
 
 
-def test_the_words_of_every_question_are_valid():
-    import re
-    for kind in (GENERAL, *KINDS.values(), *(k for _, k in TITLES)):
-        for q in kind.questions:
-            re.compile(q.names)
+@pytest.mark.parametrize("sentence", [
+    {"text": "You have until 20.01.2027 to object.", "sources": [1]},  # a date the passage does not name
+    {"text": "The tax office asks for 500 €.", "sources": [1]},  # an amount the passage does not name
+    {"text": "You can object within two weeks.", "sources": [1]},  # a period the passage does not name
+    {"text": "You should object.", "sources": [1]},  # advice
+    {"text": "Nothing is due.", "sources": [1]},  # an all-clear Helo cannot know
+    {"text": "You can object.", "sources": [7]},  # a passage that was never given
+    {"text": "You can object.", "sources": []},  # no passage at all
+])
+def test_a_sentence_that_its_passages_do_not_carry_is_dropped(db, home, sentence):
+    got = ask(db, home, Model({"words": "Einspruch"}, [sentence]))
+    assert got["sentences"] == [] and got["dropped"] == 1 and got["sources"]  # the passages remain the answer
 
 
-def test_a_refund_is_not_the_tax_that_was_set():
-    """Qwen answered both questions from a letter that only announced a refund."""
-    tax = {q.text: q for q in KINDS["tax_notice"].questions}
-    ask = lambda text, source: find_answers(Pretend({1: [1]}), Kind("Test", (tax[text],)), [{"text": "187.50 EUR", "doubts": [], "source_text": source}], [], "en", "de")[0]["state"]
-    assert ask("How much tax was set?", "ein Erstattungsbetrag von 187,50 EUR") == "not_found" and ask("How much tax was set?", "Festgesetzte Einkommensteuer 2.312,40 €") == "explained"
-    assert ask("What reasons or explanations are given?", "Die Überweisung erfolgt automatisch") == "not_found"
-    assert ask("What reasons or explanations are given?", "Der Bescheid weicht von Ihrer Erklärung ab") == "explained"
+def test_nothing_found_is_no_answer_and_no_sources(db, home):
+    model = Model({"words": "Kindergeld"}, [{"text": "Your child benefit continues.", "sources": [1]}])
+    got = ask(db, home, model, "What about child benefit?")
+    assert got["sources"] == [] and got["sentences"] == [] and len(model.prompts) == 1
 
 
-def test_an_address_or_signature_is_no_contact_for_questions():
-    """Qwen named the sender of a fraudulent letter, only because the address stood there."""
-    kind = Kind("Test", (GENERAL.questions[-1],))
-    for source, own, state in (("Zentrale Gebührenstelle, Postfach 00, 00000 Berlin", "de", "not_found"), ("Bei Fragen: Tel. 030 000000", "de", "explained"),
-                               ("إدارة المدرسة", "ar", "not_found"), ("للاستفسار: هاتف 000", "ar", "explained"), ("Any questions? Write to us.", "en", "explained")):
-        points = [{"text": "You can contact them.", "doubts": [], "source_text": source}]
-        assert find_answers(Pretend({1: [1]}), kind, points, [], "en", own)[0]["state"] == state, source
+# --- Values asked for ------------------------------------------------------------------------------------------------
+
+PAYSLIP = """Abrechnung der Brutto/Netto-Bezüge für November 2026
+Gesamt-Brutto Steuer-Brutto Lohnsteuer
+3.000,00 3.000,00 222,22
+9010 Netto-Verdienst 2.345,67
+9500 Überweisung VL -40,00
+Bankverbindung Steuer-Brutto Jahr Auszahlungsbetrag
+Musterbank DE89 3704 0044 0532 0130 00 33.000,00 2.305,67
+Eintritt 01.01.2020"""
+
+
+@pytest.fixture
+def payslip(db, home):
+    with db.household(home[0]) as conn:
+        return letter(conn, PAYSLIP, "Beispiel Handel GmbH", content=b"payslip", type="payslip")
+
+
+def value(name="Net pay", term="Netto-Verdienst", value="2.345,67", source=1):
+    return {"name": name, "term": term, "value": value, "source": source}
+
+
+def test_a_value_asked_for_is_shown_with_its_row_and_nothing_else(db, home, payslip):
+    model = Model({"words": "Netto, Gehaltsabrechnung", "type": "payslip"}, values=[
+        value(), value("Amount paid out", "Auszahlungsbetrag", "2.305,67")])
+    got = ask(db, home, model, "What was the net pay?")
+    assert [(v["name"], v["amount"], v["rows"]) for v in got["values"]] == [
+        ("Net pay", "2345.67", ["9010 Netto-Verdienst 2.345,67"]),
+        ("Amount paid out", "2305.67", ["Bankverbindung Steuer-Brutto Jahr Auszahlungsbetrag",
+                                        "Musterbank DE89 3704 0044 0532 0130 00 33.000,00 2.305,67"])]
+    assert [x["document"] for x in got["sources"]] == [payslip]  # the letters it does not rest on are gone
+    assert "9010 Netto-Verdienst 2.345,67\n9500" in model.prompts[-1]  # the model sees the table's rows
+
+
+@pytest.mark.parametrize("wrong", [
+    value(value="3.200,00"),  # not on the page
+    value(term="Nettolohn"),  # words the page does not have
+    value(term="Netto-Verdienst", value="222,22"),  # a figure from elsewhere under a wrong name: no heading beside or above it
+    value(source=9),  # a page it was not given
+    value("Joined on", "Eintritt", "01.01.2020"),  # dates come from code
+    value("You should object to", "Netto-Verdienst"),  # advice in the name
+])
+def test_a_value_code_cannot_place_is_left_out(db, home, payslip, wrong):
+    got = ask(db, home, Model({"words": "Netto", "type": "payslip"}, values=[wrong]))
+    assert got["values"] == [] and got["dropped"] == 1 and got["sources"]
+
+
+def test_a_number_that_is_no_money_stays_as_written(db, home, payslip):
+    [got] = ask(db, home, Model({"words": "Netto"}, values=[value("Account", "Bankverbindung", "DE89 3704 0044 0532 0130 00")]))["values"]
+    assert got["amount"] is None and got["value"] == "DE89 3704 0044 0532 0130 00"
+
+
+def test_other_letters_are_looked_at_when_the_kind_asked_for_has_no_answer(db, home, payslip):
+    model = Model({"words": "Einspruch, Netto", "type": "payslip"})  # answers nothing, whichever page it gets
+    got = ask(db, home, model)
+    assert got["values"] == got["sentences"] == [] and len(model.prompts) == 3  # the form, the payslip, then the others
+    assert "Einkommensteuer" not in model.prompts[1] and "Einkommensteuer" in model.prompts[2]
+
+
+# --- Through the app -----------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def client(db, home, tmp_path):
+    app = create_app(db, Cache(tmp_path / "data"), acting_as=Person(home[0], home[1], "Home", "home"), port=8400, work=False,
+                     readers=lambda: [Model()], can_embed=lambda: False)
+    with TestClient(app, base_url="http://localhost:8400", headers={"X-Helo": "1"}) as c:
+        yield c
+
+
+def test_a_question_is_answered_in_the_background_and_never_logged(client, db, home, tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr("helo.app.worker.usual_reader", lambda: "m")
+    monkeypatch.setattr("helo.app.worker.PIPELINE_VERSION", CURRENT[0])
+    monkeypatch.setattr("helo.app.worker.PROMPT_VERSION", CURRENT[1])
+    caplog.set_level(logging.INFO)
+    asked = client.post("/api/questions", json={"text": "  Was steht   zum Einspruch?  "}).json()
+    assert asked["text"] == "Was steht zum Einspruch?" and asked["state"] == "waiting"
+    with db.household(home[0]) as conn:
+        assert queue.active(conn) == []  # not shown as work on a letter
+        conn.execute("UPDATE jobs SET reader = 'm'")
+    model = Model({"words": "Einspruch"}, [{"text": "The letter says that you can object (Einspruch).", "sources": [1]}])
+    with caplog.at_level(logging.INFO):
+        assert Worker(db, Cache(tmp_path / "w"), lambda: [model], can_embed=lambda: False).run_once()
+    got = client.get(f"/api/questions/{asked['id']}").json()
+    assert got["state"] == "answered" and got["answer"]["sentences"][0]["sources"] == [1]
+    assert got["answer"]["sources"][0]["document"] == str(home[2]["tax"])
+    for secret in ("Einspruch", "Was steht", "Finanzamt", "object"):
+        assert secret not in caplog.text
+    for step in ("asked, waiting", "answering, model Stand-in", "sorting it", "something to look up", "search by words", "reading letter 1 page 1",
+                 "the model gave 0 values and 1 sentence", "answered in"):
+        assert step in caplog.text, step  # the console shows what Helo does
+    assert [q["id"] for q in client.get("/api/questions").json()] == [asked["id"]]
+    assert client.delete(f"/api/questions/{asked['id']}").json() == {"ok": True}
+    assert client.get(f"/api/questions/{asked['id']}").status_code == 404
+
+
+def test_a_model_that_fails_is_said_so_instead_of_showing_places(client, db, home, tmp_path):
+    class Broken(Model):
+        def ask(self, *_):
+            raise ReaderError("The model took too long to answer.")
+    asked = client.post("/api/questions", json={"text": "Was steht zum Einspruch?"}).json()
+    with db.household(home[0]) as conn:
+        conn.execute("UPDATE jobs SET reader = 'm'")
+    assert Worker(db, Cache(tmp_path / "w"), lambda: [Broken()], can_embed=lambda: False).run_once()
+    assert client.get(f"/api/questions/{asked['id']}").json()["state"] == "failed"
+
+
+def test_empty_and_long_questions_are_refused(client):
+    assert client.post("/api/questions", json={"text": "   "}).json()["code"] == "question_empty"
+    assert client.post("/api/questions", json={"text": "x" * 301}).json()["code"] == "question_long"
+
+
+def test_another_households_questions_cannot_be_read(client, db, admin_url):
+    other, user = household(admin_url, "other", "other")
+    with db.household(other) as conn:
+        theirs = store.add_question(conn, "Wie viel?", "de", user)["id"]
+    assert client.get(f"/api/questions/{theirs}").status_code == 404
+    assert client.get("/api/questions").json() == []

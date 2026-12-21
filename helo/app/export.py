@@ -20,6 +20,7 @@ README = """Helo export of the household "{name}", made {made}.
 letters.json   every letter: its details, what Helo read (readings), the dates you confirmed (answers) and every change
 people.json    the people of the household and who signs in (without passwords)
 calendars.json calendar subscriptions (without their secret addresses)
+questions.json the questions asked about the letters, and what Helo answered
 files/         the original files, unchanged, named after the letter's number and the page's position
 
 JSON is an open format: any text editor can open it, and other programs can read it.
@@ -64,6 +65,7 @@ def export(conn: psycopg.Connection, target: Path) -> dict:
     users = conn.execute("""SELECT id, login, name, person_id, language, explain_in, is_admin, created_at, disabled_at
                               FROM users ORDER BY created_at""").fetchall()
     calendars = conn.execute("SELECT id, name, person_id, created_at, last_fetched_at FROM calendars ORDER BY created_at").fetchall()
+    asked = conn.execute("SELECT id, user_id, text, language, asked_at, state, answer, answered_at FROM questions ORDER BY asked_at").fetchall()
 
     files = 0
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -71,6 +73,7 @@ def export(conn: psycopg.Connection, target: Path) -> dict:
         z.writestr("letters.json", _dump(list(by_letter.values())))
         z.writestr("people.json", _dump({"household": household, "people": people, "users": users}))
         z.writestr("calendars.json", _dump(calendars))
+        z.writestr("questions.json", _dump(asked))
         # One file at a time: a household's originals can be larger than memory.
         for d in letters:
             for f in by_letter[d["id"]]["files"]:
