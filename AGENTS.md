@@ -64,7 +64,7 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Set up the family app's database | `uv run helo setup` (needs Postgres.app) |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
 | Run the family app with the Demo household | `uv run helo serve --as demo` after `npm run build` in `web/`. This computer only, without signing in |
-| Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173 |
+| Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173. With `HELO_SERVER=http://localhost:8410` it uses a Helo started with `--port 8410`, so that a running one with real letters is left alone |
 | Test the interface | `npm test` and `npm run check` in `web/` |
 | Back up, and prove the backup restores | `uv run helo backup --to FOLDER`, then `uv run helo backup --check FILE` (needs `HELO_BACKUP_PASSPHRASE` or asks) |
 

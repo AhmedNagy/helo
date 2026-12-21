@@ -2,32 +2,33 @@
 // The address keeps the search, so going back to it shows the same results.
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../api";
 import { useWords } from "../i18n";
 import { name } from "../logic";
-import { Field, Notice, problem, useTitle } from "../ui";
+import type { Found } from "../types";
+import { Back, Band, Field, Icon, Mark, Notice, problem, useTitle } from "../ui";
+import { LetterLink } from "./Letters";
 
 const KINDS = ["invoice", "payment_reminder", "tax_notice", "official_decision", "court_payment_order", "enforcement_order", "contract",
   "rent_increase", "insurance_increase", "appointment", "information", "identity_document", "certificate", "payslip", "other"];
 
-/** The search field of the overview. */
+/** The search field above the letters. */
 export function SearchBox() {
   const { t } = useWords();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   return (
-    <div className="search-area">
       <form role="search" className="search-box" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/search?${new URLSearchParams({ q: q.trim() })}`); }}>
+        <Icon name="search" />
         <input type="search" aria-label={t.search.label} placeholder={t.search.placeholder} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
         <button>{t.search.button}</button>
       </form>
-    </div>
   );
 }
 
 export function SearchPage() {
-  const { t, day } = useWords();
+  const { t } = useWords();
   const [params, setParams] = useSearchParams();
   const [q, type, start, end] = ["q", "type", "start", "end"].map((k) => params.get(k) ?? "");
   const [draft, setDraft] = useState({ q: q!, type: type!, start: start!, end: end! });
@@ -45,41 +46,35 @@ export function SearchPage() {
 
   return (
     <>
-      <Link className="back" to="/">{t.myLetters}</Link>
+      <Band>
+      <Back to="/letters" />
       <h1>{t.search.title}</h1>
-      <form className="panel" role="search" onSubmit={submit}>
-        <Field type="search" label={t.search.label} placeholder={t.search.placeholder} value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
-        <div className="row end-items">
-          <label className="field">
-            <span>{t.search.kind}</span>
-            <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
-              <option value="">{t.search.anyKind}</option>
-              {KINDS.map((k) => <option key={k} value={k}>{t.kind[k]}</option>)}
-            </select>
-          </label>
-          <Field type="date" label={t.search.from} value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
-          <Field type="date" label={t.search.to} value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
+      <form className="block" role="search" onSubmit={submit}>
+        <div className="search-box"><Icon name="search" />
+          <input type="search" aria-label={t.search.label} placeholder={t.search.placeholder} value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} enterKeyHint="search" />
+          <button className="main">{t.search.button}</button>
         </div>
-        <div><button className="main">{t.search.button}</button></div>
+        <details open={Boolean(type || start || end)}>
+          <summary>{t.search.narrow}</summary>
+          <div className="row end-items">
+            <label className="field">
+              <span>{t.search.kind}</span>
+              <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
+                <option value="">{t.search.anyKind}</option>
+                {KINDS.map((k) => <option key={k} value={k}>{t.kind[k]}</option>)}
+              </select>
+            </label>
+            <Field type="date" label={t.search.from} value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
+            <Field type="date" label={t.search.to} value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
+          </div>
+        </details>
       </form>
+      </Band>
       {error ? <Notice tone="bad"><p>{problem(error, t)}</p></Notice> : null}
       {asked && data ? (
         <section className="block" aria-live="polite" aria-busy={isFetching}>
           <h2>{t.search.results(byWords.length)}</h2>
-          {byWords.length ? (
-            <ul className="letters">
-              {byWords.map((d) => (
-                <li key={d.id} className={d.done ? "over" : undefined}>
-                  <Link to={`/letters/${d.id}`}>
-                    <span className="what">{name({ title: d.title, result: null }, t, d.type)}</span>
-                    {d.sender ? <span dir="auto">{d.sender}</span> : null}
-                    {d.passage ? <span className="passage small" dir="auto"><span className="muted">{t.search.page(d.passage.page)}: </span>{marked(d.passage.text, q!)}</span> : null}
-                    <span className="small muted">{d.arrival_date ? t.date.arrived(day(d.arrival_date)) : t.date.added(day(d.added_at))}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : <Notice><p>{t.search.none}</p></Notice>}
+          {byWords.length ? <ul className="list">{byWords.map((d) => <Hit key={d.id} found={d} words={q!} />)}</ul> : <Notice><p>{t.search.none}</p></Notice>}
           {byWords.length >= 50 ? <p className="small muted">{t.search.many}</p> : null}
         </section>
       ) : null}
@@ -87,20 +82,23 @@ export function SearchPage() {
         <section className="block">
           <h2>{t.search.meaningTitle}</h2>
           <p className="small muted">{t.search.meaningHelp}</p>
-          <ul className="letters">
-            {byMeaning.map((d) => (
-              <li key={d.id} className={d.done ? "over" : undefined}>
-                <Link to={`/letters/${d.id}`}>
-                  <span className="what">{name({ title: d.title, result: null }, t, d.type)}</span>
-                  {d.sender ? <span dir="auto">{d.sender}</span> : null}
-                  {d.passage ? <span className="passage small" dir="auto"><span className="muted">{t.search.page(d.passage.page)}: </span>{d.passage.text}</span> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <ul className="list">{byMeaning.map((d) => <Hit key={d.id} found={d} />)}</ul>
         </section>
       ) : null}
     </>
+  );
+}
+
+function Hit({ found: d, words }: { found: Found; words?: string }) {
+  const { t, day } = useWords();
+  return (
+    <LetterLink clip id={d.id} type={d.type} title={name({ title: d.title, result: null }, t, d.type)} sender={d.sender}
+      text={d.passage ? <>{t.search.page(d.passage.page)}: <span>{words ? marked(d.passage.text, words) : d.passage.text}</span></> : null}>
+      <span className="meta">
+        <span>{d.arrival_date ? t.date.arrived(day(d.arrival_date)) : t.date.added(day(d.added_at))}</span>
+        {d.done ? <Mark tone="good">{t.mark.done}</Mark> : null}
+      </span>
+    </LetterLink>
   );
 }
 

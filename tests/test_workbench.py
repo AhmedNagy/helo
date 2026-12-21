@@ -303,10 +303,11 @@ def test_a_confirmed_date_is_kept_beside_the_one_helo_read(web):
         assert change({"confirmed": wrong}).status_code == 400
 
 
-def test_the_simple_page_is_served_and_needs_the_code_on_other_devices(web, phone):
-    assert "My letters" in web.get("/letters").text and web.get("/letters.js").status_code == 200
+def test_letters_are_shown_by_the_family_app_only(web, phone):
+    """The workbench is the test tool. Its own page for letters was a second interface (D76)."""
+    assert web.get("/letters").status_code == web.get("/letters.html").status_code == 404
     _, device = phone
-    assert device().get("/letters.html").status_code == 401 and device().get("/letters").status_code == 401
+    assert device().get("/letters").status_code == 401
 
 
 def test_the_demo_folder_is_deleted_when_the_program_is_stopped(tmp_path):

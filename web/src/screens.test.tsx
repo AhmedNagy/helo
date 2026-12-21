@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
+import { addDays, isoToday } from "./logic";
 import type { Letter, Me, Overview, Person, Summary, ToPay } from "./types";
 
 const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"], is_admin: true }, model_ready: true, signed_in: true,
@@ -46,6 +47,7 @@ let overview: Overview;
 let people: Person[];
 let uploaded: FormData | null;
 let signedIn: boolean;
+let changes: boolean;
 let sent: { url: string; method: string; body: unknown; helo: string | null }[];
 
 beforeEach(() => {
@@ -53,6 +55,7 @@ beforeEach(() => {
   people = [];
   uploaded = null;
   signedIn = true;
+  changes = false;
   sent = [];
   // Uploads go through XMLHttpRequest, for their progress. This one answers like the server would.
   class Upload {
@@ -95,7 +98,8 @@ beforeEach(() => {
       letters: [{ id: "l1", number: 4, title: "", type: "invoice", date: "2026-12-01", done: false }] }]);
     if (url === "/api/me/devices") return reply([]);
     if (url === "/api/household" && method === "DELETE") return reply({ ok: true });
-    if (url === "/api/documents/l1") return reply(LETTER);
+    if (url === "/api/documents/l1" && method === "PATCH" && changes) return reply({ ok: true });
+    if (url === "/api/documents/l1" && method === "GET") return reply(LETTER);
     if (url === "/api/documents/l1/answers") return reply({ ok: true });
     return reply({ detail: "Unknown address." }, 404);
   }));
@@ -139,10 +143,12 @@ describe("the family app", () => {
     const user = userEvent.setup();
     show("/add");
     await screen.findByRole("heading", { name: "Add a letter" });
-    const group = screen.getByRole("group", { name: "When the letter arrived" });
-    for (const button of group.querySelectorAll("button")) expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("group", { name: "When the letter arrived" })).toBeNull();  // first the pages, then this question
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     await user.upload(input, new File(["%PDF-1.4"], "letter.pdf", { type: "application/pdf" }));
+    const group = screen.getByRole("group", { name: "When the letter arrived" });
+    for (const button of group.querySelectorAll("button")) expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Written in").closest("summary")).toHaveTextContent("Deutsch");  // what is assumed stays in sight
     await user.click(screen.getByRole("button", { name: "Explain this letter" }));
     expect(await screen.findByText("You already added this letter. Here it is.")).toBeInTheDocument();
     await waitFor(() => expect(window.location.pathname).toBe("/letters/l1"));
@@ -169,6 +175,8 @@ describe("the family app", () => {
     await user.type(screen.getByLabelText("Password"), "wrong");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("The name or the password is not right.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
     await user.clear(screen.getByLabelText("Password"));
     await user.type(screen.getByLabelText("Password"), "a long invented password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -193,12 +201,128 @@ describe("the family app", () => {
       id, number: 1, title, language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns, result: null });
     overview.documents = [letter("a", "For Sam", "p1"), letter("b", "For Kim", "p2"), letter("c", "For everybody", null)];
     const user = userEvent.setup();
-    show("/");
-    await screen.findByText("For Kim");
+    show("/letters");
+    await screen.findByText("For Kim", { selector: ".what *" });
     await user.click(within(screen.getByRole("group", { name: "Show letters for" })).getByRole("button", { name: "Sam" }));
     expect(screen.queryByText("For Kim")).toBeNull();
-    expect(screen.getByText("For Sam")).toBeInTheDocument();
+    expect(screen.getByText("For Sam", { selector: ".what *" })).toBeInTheDocument();
     expect(screen.getByText("For everybody")).toBeInTheDocument();
+  });
+
+  it("starts with what to do next, says which dates nobody checked, and leaves the letters to their own page (R32, R13)", async () => {
+    const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return isoToday(d); };
+    const due = (id: string, sender: string, days: number, answer = false, warnings = 0): Summary => ({
+      id, number: 1, title: "", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns: null,
+      result: { type: "invoice", error: null, old: false, reader: "m", sender, warnings, headline: `Headline of ${sender}`, asks: null,
+        deadlines: [{ key: `pay:${day(days)}`, action: "pay", date: day(days), certain: true, critical: true, answer: answer ? day(days) : null }] } });
+    overview.documents = [due("a", "Stadtwerke", 3), due("b", "Finanzamt", 5, true), due("c", "Gebührenstelle", 6, false, 1),
+      ...[20, 21, 22, 23, 24, 25, 26].map((n) => due(`l${n}`, `Sender ${n}`, n))];
+    show("/");
+    const first = await screen.findByRole("heading", { level: 1 });
+    expect(first).toHaveTextContent("What to do next: Pay");  // no amount from this letter that code could confirm
+    const top = first.parentElement!;
+    expect(top).toHaveTextContent("Stadtwerke");
+    expect(top).toHaveTextContent("Date not checked");
+    expect(top).toHaveTextContent(new RegExp(`By .*${day(3).slice(0, 4)}`));
+    const rows = within(screen.getByRole("heading", { name: "After that" }).parentElement!).getAllByRole("link");
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent("Finanzamt");
+    expect(rows[0]).not.toHaveTextContent("Date not checked");
+    expect(rows[1]).toHaveTextContent("Suspicious letter");
+    expect(screen.getByText("4 more dates")).toBeInTheDocument();  // what is folded is counted, never left out silently
+    expect(screen.getByText(/Based on the 10 letters you added/)).toBeInTheDocument();
+    expect(screen.queryByText("Headline of Stadtwerke")).toBeNull();
+    expect(screen.getByRole("link", { name: "Letters" })).toHaveAttribute("href", "/letters");
+  });
+
+  it("says what a letter asks for with the amount code confirmed, and never names a sum from a suspicious letter", async () => {
+    const letter = (id: string, date: string, warnings: number): Summary => ({
+      id, number: 1, title: "", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns: null,
+      result: { type: "invoice", error: null, old: false, reader: "m", sender: id === "l1" ? "Stadtwerke" : "Gebührenstelle", warnings, headline: null, asks: null,
+        deadlines: [{ key: `pay:${date}`, action: "pay", date, certain: true, critical: true, answer: null }] } });
+    overview.documents = [letter("l1", addDays(isoToday(), 2), 0), letter("l2", addDays(isoToday(), 3), 1)];
+    show("/");
+    expect(await screen.findByRole("heading", { level: 1, name: /Stadtwerke.* asks for €312\.40/ })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("89.90");
+    expect(document.body.textContent).not.toMatch(/you (should|must)|nothing is due/i);
+  });
+
+  it("puts the letter's own words beside the question whether a date is right (rule 6)", async () => {
+    show("/letters/l1");
+    expect(await screen.findByRole("button", { name: /Muster GmbH.*Show in the letter/ })).toBeInTheDocument();
+  });
+
+  it("keeps an error until it is closed, and offers to undo what can be undone", async () => {
+    const user = userEvent.setup();
+    show("/letters/l1");
+    await user.click(await screen.findByRole("button", { name: "I am done with this letter" }));  // the stand-in server refuses it
+    const alert = (await screen.findByText("Unknown address.")).closest('[role="alert"]');
+    expect(alert).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Unknown address.")).toBeNull();
+    changes = true;
+    await user.click(screen.getByRole("button", { name: "I am done with this letter" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent.filter((s) => s.method === "PATCH").map((s) => s.body)).toEqual([{ done: true }, { done: true }, { done: false }]));
+  });
+
+  it("keeps photos already taken when the person looks at another screen in between", async () => {
+    const user = userEvent.setup();
+    show("/add");
+    await screen.findByRole("heading", { name: "Add a letter" });
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["%PDF-1.4"], "kept.pdf", { type: "application/pdf" }));
+    await user.click(screen.getByRole("link", { name: "Ask" }));
+    await screen.findByRole("heading", { name: "Ask about your letters" });
+    await user.click(screen.getByRole("link", { name: "Add" }));
+    expect(await screen.findByText("kept.pdf")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Another day" }));
+    await user.click(screen.getByRole("button", { name: "Explain this letter" }));
+    expect(await screen.findByText("Choose a date.")).toBeInTheDocument();  // beside the field, and nothing was sent
+    expect(screen.getByLabelText("Date the letter arrived")).toHaveAttribute("aria-invalid", "true");
+    expect(uploaded).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove page 1" }));
+  });
+
+  it("returns to the same place in the list after a letter", async () => {
+    const user = userEvent.setup();
+    const scroll = vi.spyOn(window, "scrollTo");
+    overview.documents = [{ id: "l1", number: 1, title: "Bill", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns: null, result: null }];
+    show("/letters");
+    const link = await screen.findByRole("link", { name: /Bill/ });
+    vi.stubGlobal("scrollY", 640);
+    window.dispatchEvent(new Event("scroll"));
+    await user.click(link);
+    await screen.findByText("By Thursday, 15 January 2099");
+    expect(scroll).toHaveBeenLastCalledWith({ top: 0 });
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    await screen.findByRole("link", { name: /Bill/ });
+    expect(scroll).toHaveBeenLastCalledWith({ top: 640 });
+  });
+
+  it("says that an AI wrote the text", async () => {
+    show("/letters/l1");
+    expect(await screen.findByText(/An AI wrote this text. It can be wrong/)).toBeInTheDocument();
+  });
+
+  it("folds points that can wait, but never what is asked or dangerous", async () => {
+    const point = (kind: string, text: string) => ({ kind, text, doubts: [], page: 1, boxes: [] });
+    LETTER.reading!.explanations.en!.important = { left_out: [], points: [point("money", "One"), point("other", "Two"), point("other", "Three"),
+      point("other", "Can wait"), point("danger", "Unplug the device")] };
+    try {
+      show("/letters/l1");
+      expect((await screen.findByText("Can wait")).closest("details")).not.toBeNull();
+      expect(screen.getByText("Unplug the device").closest("details")).toBeNull();
+      expect(screen.getByText("1 more point")).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Page 1: Show in the letter" }).length).toBeGreaterThan(3);  // rule 6
+    } finally {
+      LETTER.reading!.explanations.en!.important = { points: [], left_out: [] };
+    }
+  });
+
+  it("opens the setting an address names", async () => {
+    show("/settings#reminders");
+    expect((await screen.findByText("Reminders in your calendar")).closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("Delete the household").closest("details")).not.toHaveAttribute("open");
   });
 
   it("warns when a calendar stopped fetching the dates, so reminders never fail silently (R17)", async () => {
@@ -253,7 +377,7 @@ describe("the family app", () => {
     expect(await screen.findByText("€462.40")).toBeInTheDocument();
     expect(screen.getByText("Not added to the total")).toBeInTheDocument();
     expect(screen.getByText("This letter shows signs of a scam.")).toBeInTheDocument();
-    expect(screen.getAllByText("Please confirm the date").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Date not checked").length).toBeGreaterThan(0);
     expect(screen.getByText("Bitte zahlen Sie 312,40 €")).toBeInTheDocument();  // rule 6: where the amount was read
     expect(document.body.textContent).not.toMatch(/nothing (is )?(due|to pay)|you (should|must) pay/i);
     await user.click(screen.getByRole("button", { name: "Next month" }));
@@ -285,7 +409,10 @@ describe("the family app", () => {
     expect(document.body.textContent).not.toMatch(/nothing is due|you should/i);
     // A figure asked for stands alone, with its own row beside it. The page it is from is folded
     expect(screen.getByText("€2,345.67")).toBeInTheDocument();
-    expect(screen.getByText("9010 Netto-Verdienst 2.345,67")).toBeVisible();
+    expect(screen.getByText("9010 Netto-Verdienst 2.345,67").closest("details")).toBe(screen.getByText("What was the net pay?").closest("details"));
+    // Only the newest question stands open
+    expect(screen.getByText("What does the tax office want?").closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("What was the net pay?").closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText(/Lohnsteuer 222,22/).closest("details")).not.toHaveAttribute("open");
     await user.type(screen.getByRole("textbox", { name: "Ask about your letters" }), "Kindergeld?");
     await user.click(screen.getByRole("button", { name: "Ask" }));

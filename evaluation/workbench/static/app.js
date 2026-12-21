@@ -51,7 +51,7 @@ function header(current) {
         ? select([...(s.reader ? [] : [["", "Choose a model"]]), ...s.readers.map((r) => [r.id, r.name + (r.id === s.default_reader ? ", used by Helo" : r.local ? "" : ", outside service")])], s.reader ?? "",
             { onchange: guard(async (e) => { if (!e.target.value) return; remember(e.target.value); await refresh(); }) })
         : h("strong", {}, "none available")),
-    explainChoice(), h("a", { href: "/letters.html", class: "small" }, "Simple page: My letters"));
+    explainChoice());
 }
 
 function progress() {

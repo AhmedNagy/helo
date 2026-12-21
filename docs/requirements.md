@@ -32,7 +32,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 ## Deadlines and reminders
 
 - **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
-- **R13** The user confirms every critical deadline. (On the simple page since 17 December 2026, without reminders.) Until then it is shown as unconfirmed, but reminders are still sent.
+- **R13** The user confirms every critical deadline. Until then it is shown as unconfirmed, but reminders are still sent.
 - **R14** If two dates are possible, the earlier one is used and the reason is shown.
 - **R15** Reminders come well before the deadline and again shortly before it, until the user marks it done. In the first version they are alarms in the family's calendar ([D49](decisions.md)); a deadline marked done leaves the calendar. In the family app since 19 December 2026: a week before and the day before at 9:00, for appointments the day before and on the day, for end dates a month and a week before.
 - **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure. Each person subscribes their calendar app to a secret address from the settings ([D65](decisions.md)).
@@ -43,7 +43,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 - **R18** The user can search documents by text, sender, type and date. In the family app since 19 December 2026: every word must stand in a page, the letter's name or its sender, also as part of a word, in all three languages; filters for kind and date. Since 20 December 2026, a search of two words or more also shows letters close in meaning, in any of the three languages, with the passage that matched ([D73](decisions.md)).
 - **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found. In the family app since 20 December 2026, the first questions are answered by code without a model ([D71](decisions.md)): how much the open letters ask for, in all or this or next month, for everybody or one person, with each amount's letter, page and words; and who writes to the household, with their letters. Since 20 December 2026 also in a person's own words ([D75](decisions.md)): every sentence of an answer names the passages of the letters it rests on, money and dates due are answered by code, and an answer with nothing found says what Helo found in the letters it has.
-- **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list.
+- **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list of letters.
 - **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.
 
 ## Control
@@ -55,11 +55,11 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 
 ## Quality
 
-- **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026. Choosing a model ([D58](decisions.md)) happens in the settings only, where models are named.
+- **R32** An average person can add a letter and find what matters and the next date without explanation: one task for each screen, the action and date first, then what else one needs to know, everyday words, large buttons. No model names, scores or test words. Owner's request of 17 December 2026. Choosing a model ([D58](decisions.md)) happens in the settings only, where models are named. Since 21 December 2026 each screen of the family app has one job, and what can wait is folded behind a line that says how much it holds ([D77](decisions.md)).
 - **R33** A question whose answer changes a date has no answer chosen beforehand. A wrong “today” as arrival date would make a deadline too late.
 - **R25** The interface works in German, English and Arabic, including right-to-left layout. Since 19 December 2026 also the messages when something is refused, such as a wrong password or a file that is too large: the server sends a code, and a test checks that each has words in all three languages.
 - **R26** It is usable on a phone browser. The family app can be added to the home screen like an app, and shows how far an upload has got.
-- **R27** Text has sufficient contrast and works with screen readers. Checked on 19 December 2026 on the overview, a letter, adding a letter and the settings, in light and dark: every text meets WCAG AA contrast, every control has a name, every picture a description. Not yet tried with VoiceOver.
+- **R27** Text has sufficient contrast and works with screen readers. Checked on 19 December 2026 on the overview, a letter, adding a letter and the settings, in light and dark: every text meets WCAG AA contrast, every control has a name, every picture a description. Checked again on 21 December 2026 after the interface was drawn anew, on eight screens, with everything unfolded, in light and dark and down to a width of 320 pixels: contrast, names, sizes to tap, and no scrolling sideways. Not yet tried with VoiceOver.
 - **R28** Processing happens in the background. The user can leave and come back. In the family app the queue is in the database, so waiting letters survive a restart (since 18 December 2026).
 - **R29** Backup and restore has been tested, not only configured. Since 19 December 2026: `helo backup --check FILE` restores a backup into a throwaway database and compares it with what was saved; a test does the same on every run.
 

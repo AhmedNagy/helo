@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { useWords } from "../i18n";
-import { useAction, useToast } from "../ui";
+import { Notice, useAction, useToast } from "../ui";
 
 export function ReadAgain() {
   const { t } = useWords();
@@ -12,16 +12,16 @@ export function ReadAgain() {
   const old = useQuery({ queryKey: ["read-again"], queryFn: api.oldReadings }).data;
   if (!old?.letters) return null;
   return (
-    <section className="panel" aria-labelledby="better">
-      <h2 id="better">{t.better.title}</h2>
+    <Notice>
+      <h2>{t.better.title}</h2>
       <p>{t.better.text(old.letters)}</p>
       <div>
-        <button className="main" disabled={busy} onClick={() => run(async () => {
+        <button disabled={busy} onClick={() => run(async () => {
           const { queued } = await api.readOldAgain();
           toast(t.better.queued(queued));
           await Promise.all([client.invalidateQueries({ queryKey: ["read-again"] }), client.invalidateQueries({ queryKey: ["overview"] })]);
         })}>{t.better.button}</button>
       </div>
-    </section>
+    </Notice>
   );
 }

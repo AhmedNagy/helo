@@ -315,10 +315,6 @@ def create_app(store: Store, port: int, demo: bool = False, console: Console | N
     def home():
         return FileResponse(STATIC / "index.html")
 
-    @app.get("/letters")
-    def letters():
-        return FileResponse(STATIC / "letters.html")
-
     app.mount("/", StaticFiles(directory=STATIC))
     return app
 

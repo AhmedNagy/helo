@@ -30,7 +30,7 @@ MAX_FILE = 40 * 1024 * 1024
 
 _ID = re.compile(r"[a-z]{1,3}(?:-[a-z]{2})?-\d{2,4}")
 _META = {"title", "language", "set", "invented", "redacted", "arrival_date", "served_date", "done", "confirmed"}
-SETS = ("development", "final", "household")  # "household": added on the simple page. Read at once, and never part of the test
+SETS = ("development", "final", "household")  # "household": everyday letters added before the family app (D76). Never part of the test
 _DEADLINE = re.compile(r"[a-z]{2,12}:(?:\d{4}-\d{2}-\d{2})?")
 
 

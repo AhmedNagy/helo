@@ -14,8 +14,11 @@ const DATES = { one: "تاريخ واحد", two: "تاريخان", few: "توا�
 export const ar: Messages = {
   skip: "انتقل إلى المحتوى",
   myLetters: "رسائلي",
-  settings: "الإعدادات",
-  nav: { letters: "الرسائل", questions: "أسئلة", settings: "الإعدادات" },
+  nav: { todo: "المطلوب", letters: "الرسائل", add: "إضافة", ask: "اسأل", settings: "الإعدادات" },
+  back: "رجوع",
+  close: "إغلاق",
+  showPassword: "إظهار",
+  hidePassword: "إخفاء",
   offline: "لا يمكن الوصول إلى Helo. هل ما زال يعمل على الحاسوب؟",
   failed: "لم ينجح ذلك. يُرجى المحاولة مرة أخرى.",
   loading: "جارٍ التحميل",
@@ -24,7 +27,7 @@ export const ar: Messages = {
 
   mark: {
     done: "تم", beingRead: "تجري القراءة", notRead: "لم تُقرأ بعد", couldNotRead: "تعذّرت القراءة", suspicious: "مشبوهة",
-    pleaseCheck: "يُرجى التحقق", read: "قُرئت", confirmed: "لقد أكّدت هذا التاريخ", confirm: "يُرجى تأكيد التاريخ",
+    pleaseCheck: "يُرجى التحقق", read: "قُرئت", confirmed: "لقد أكّدت هذا التاريخ", confirm: "لم تتحقق من التاريخ",
     suspiciousLetter: "رسالة مشبوهة",
   },
 
@@ -45,24 +48,27 @@ export const ar: Messages = {
   unreadable: "رسالة لم يستطع Helo قراءتها",
 
   home: {
+    look: "افتح الرسالة",
+    asksFor: (sender, amount) => `مطلوب دفع ${amount} إلى \u2068${sender}\u2069`,
     welcomeTitle: "افهم رسائلك",
-    add: "أضف رسالة",
     addFirst: "أضف رسالتك الأولى",
     welcome: "صوّر رسالة أو وثيقة. يخبرك Helo بموضوعها وبما تحتاج إلى معرفته وبالتواريخ المهمة.",
     privacy: "تُقرأ رسائلك على حاسوبك أنت ولا تُرسل إلى أي مكان. Helo يشرح، ولا يقدّم استشارة قانونية.",
     modelMissing: "لا يستطيع Helo قراءة الرسائل الآن، لأن نموذج القراءة لم يوجد على الحاسوب الذي يعمل عليه.",
     modelMissingKept: "تبقى هنا الرسائل التي قُرئت من قبل. أما الجديدة فتنتظر حتى يعود النموذج.",
-    next: "ما الذي يأتي بعد ذلك",
+    next: "المطلوب بعد ذلك",
     nothingFound: "لم يجد Helo تواريخ قادمة في هذه الرسائل. هذا لا يعني أنه لا شيء مستحق.",
     later: (count) => `${n(count, DATES)} بعد أكثر من أربعة أشهر`,
     past: (count) => `${n(count, DATES)} مضى بالفعل`,
     basedOn: (count) => `بناءً على الرسائل التي أضفتها ولم تضع عليها علامة «تم» (عددها ${count}). لا يعرف Helo شيئًا عن رسائل أخرى.`,
-    all: "كل الرسائل",
-    noDate: "لم يجد Helo تاريخًا لهذا",
     everybody: "الجميع",
     showFor: "اعرض الرسائل لـ",
     for: (name) => `لـ ${name}`,
-    example: "هذه الرسائل أمثلة مختلَقة.",
+    after: "بعد ذلك",
+    moreDates: (count) => (count === 1 ? "تاريخ آخر" : `تواريخ أخرى، عددها ${count}`),
+    undated: "مطلوب منك، دون تاريخ",
+    reading: (count) => (count === 1 ? "يقرأ Helo رسالة" : `يقرأ Helo رسائل، عددها ${count}`),
+    done: (count) => `تم (${count})`,
   },
 
   date: {
@@ -76,7 +82,6 @@ export const ar: Messages = {
 
   add: {
     title: "أضف رسالة",
-    pages: "١. الصفحات",
     pagesHelp: "ضع الرسالة مسطّحة في ضوء جيد، بحيث تظهر زواياها الأربع في الصورة. أضف كل صفحة، والوجه الخلفي أيضًا إن كان عليه شيء مطبوع.",
     takePhoto: "التقط صورة",
     nextPhoto: "صوّر الصفحة التالية",
@@ -86,7 +91,7 @@ export const ar: Messages = {
     remove: (page) => `احذف الصفحة ${page}`,
     removeShort: "احذف",
     page: (page) => `الصفحة ${page}`,
-    when: "٢. متى وصلت؟",
+    when: "متى وصلت؟",
     whenHelp: "تبدأ بعض المهل من يوم وصول الرسالة.",
     today: "اليوم",
     yesterday: "أمس",
@@ -97,7 +102,7 @@ export const ar: Messages = {
     whenLabel: "متى وصلت الرسالة",
     envelope: "وصلت في ظرف أصفر مكتوب عليه تاريخ",
     envelopeDate: "التاريخ المكتوب على الظرف",
-    language: "٣. بأي لغة كُتبت؟",
+    language: "مكتوبة بـ",
     languageLabel: "لغة الرسالة",
     submit: "اشرح هذه الرسالة",
     adding: "تُضاف الرسالة",
@@ -107,7 +112,7 @@ export const ar: Messages = {
     moveEarlier: (page) => `انقل الصفحة ${page} إلى الأمام`,
     moveLater: (page) => `انقل الصفحة ${page} إلى الخلف`,
     sending: (percent) => `تُرسل الصفحات: ${percent} %`,
-    who: "٤. لمن هي؟",
+    who: "لـ",
     whoLabel: "لمن الرسالة",
     everybody: "لكل أهل المنزل",
     replaceTitle: "التقط صورة جديدة",
@@ -139,13 +144,13 @@ export const ar: Messages = {
   },
 
   view: {
+    byAI: "كتب هذا النص ذكاء اصطناعي، وقد يخطئ. قارن النقاط المهمة بالرسالة.",
     from: "من", issuedBy: "صادرة عن",
     example: "هذا مثال. الرسالة مختلَقة.",
     youAreDone: "انتهيت من هذه الرسالة",
     done: "انتهيت من هذه الرسالة",
     notDone: "لم أنتهِ بعد",
     markedDone: "وُضعت علامة «تم».",
-    delete: "احذف",
     deleteAsk: "أتحذف هذه الرسالة؟",
     deleteText: "ستُحذف الصفحات وكل ما كتبه Helo عنها. لا يمكن التراجع عن ذلك.",
     deleteConfirm: "احذف الرسالة",
@@ -180,7 +185,7 @@ export const ar: Messages = {
     poorUnclear: (page) => `صورة الصفحة ${page} صعبة القراءة، لذلك Helo غير متأكد مما وجده.`,
     poorHelp: "تساعد صورة جديدة: الرسالة مسطّحة، في ضوء جيد، وزواياها الأربع في الصورة.",
     newPhoto: "التقط صورة جديدة",
-    details: "التفاصيل",
+    details: "التفاصيل والملفات والحذف",
     change: "غيّر التفاصيل",
     name: "اسم الرسالة",
     nameHelp: "اختياري. يسمّيها Helo بحسب نوعها.",
@@ -207,6 +212,7 @@ export const ar: Messages = {
     lookAlike: (letters: string) => `تبدو هذه الرسالة مثل ${letters}: النص نفسه تقريبًا والتاريخ نفسه. إن كنت أضفت الرسالة نفسها مرتين، يمكنك حذف إحداهما.`,
     noPages: "لا يمكن عرض الصفحات.",
     pagesLater: "تظهر الصفحات هنا بعد أن يقرأ Helo الرسالة.",
+    morePoints: (count) => (count === 1 ? "نقطة أخرى" : `نقاط أخرى، عددها ${count}`),
   },
 
   deadline: {
@@ -234,8 +240,7 @@ export const ar: Messages = {
   },
 
   detail: {
-    title: "بالتفصيل",
-    more: "أتريد أن تعرف أكثر؟",
+    title: "كل شيء بالتفصيل",
     moreHelp: "يستطيع Helo أن يمرّ على الرسالة كلها نقطة نقطة. يستغرق ذلك دقيقة إلى دقيقتين لكل صفحة.",
     explain: "اشرح كل شيء بالتفصيل",
     again: "اكتبه مرة أخرى",
@@ -318,7 +323,7 @@ export const ar: Messages = {
 
   search: {
     label: "ابحث في رسائلك",
-    placeholder: "كلمة أو اسم أو رقم",
+    placeholder: "كلمة أو اسم",
     button: "ابحث",
     title: "البحث",
     kind: "نوع الرسالة",
@@ -331,11 +336,12 @@ export const ar: Messages = {
     results: (count) => `الرسائل: ${count}`,
     many: "تُعرض أحدث 50. أضف كلمة أو تاريخًا لتضييق البحث.",
     page: (page) => `الصفحة ${page}`,
+    narrow: "تضييق البحث",
   },
 
   ask: {
     freeTitle: "اسأل عن رسائلك",
-    freeHelp: "اسأل بكلماتك. يجيب Helo من رسائلك فقط، ويبيّن مصدر كل إجابة، ولا يقدّم نصائح.",
+    freeHelp: "يجيب ذكاء اصطناعي من رسائلك فقط، ويبيّن أين وجد الإجابة. قد يخطئ، ولا يقدّم نصائح.",
     placeholder: "مثلًا: ماذا يريد مني مكتب الضرائب؟",
     send: "اسأل",
     thinking: "يبحث Helo في رسائلك. يستغرق ذلك دقيقة تقريبًا، ويمكنك مغادرة الصفحة في هذه الأثناء.",
@@ -349,13 +355,10 @@ export const ar: Messages = {
     noSender: (name: string) => `ليس لدى Helo رسالة من «${name}». بحث في كل الرسائل بدلًا من ذلك.`,
     datesBeside: "التواريخ في هذه الرسائل",
     dropped: (count: number) => (count === 1 ? "حذف Helo جملة لم يجدها في رسائلك." : `حذف Helo جملًا لم يجدها في رسائلك، عددها ${count}.`),
-    outside: (count: number) => (count === 1 ? "هناك تاريخ آخر خارج هذه الفترة. كل التواريخ موجودة في قسم الرسائل." : `هناك تواريخ أخرى خارج هذه الفترة، عددها ${count}. كل التواريخ موجودة في قسم الرسائل.`),
+    outside: (count: number) => (count === 1 ? "هناك تاريخ آخر خارج هذه الفترة. كل التواريخ موجودة في قسم «المطلوب»." : `هناك تواريخ أخرى خارج هذه الفترة، عددها ${count}. كل التواريخ موجودة في قسم «المطلوب».`),
     dueNone: "لم يجد Helo تاريخًا في هذه الفترة في الرسائل التي لديه. لا يعرف Helo إلا الرسائل التي أُعطيت له.",
     lettersFrom: (name: string) => `رسائل من ${name}`,
     forget: "حذف",
-    title: "أسئلة عن رسائلك",
-    link: "أسئلة عن رسائلك",
-    intro: "يجيب Helo عنها من المعلومات التي تحقّق منها في رسائلك. لا يعرف Helo إلا الرسائل التي أُعطيت له.",
     payTitle: "كم تطلب الرسائل المفتوحة؟",
     period: "متى",
     allOpen: "كل الرسائل المفتوحة",
@@ -364,7 +367,6 @@ export const ar: Messages = {
     total: (letters: number) => (letters === 1 ? "المطلوب في رسالة واحدة" : `المطلوب في رسائل عددها ${letters}`),
     byDate: (day: string) => `حتى ${day}`,
     noDate: "لم يُعثر على تاريخ",
-    confirm: "يُرجى تأكيد التاريخ",
     notAdded: "غير محسوب في المجموع",
     why: {
       unsure: "لم يستطع Helo التأكد من هذا المبلغ في الرسالة.",
@@ -377,7 +379,6 @@ export const ar: Messages = {
     notAdvice: "هذا مجموع ما تطلبه الرسائل. أما إن كانت المطالبة صحيحة فليس أمرًا يستطيع Helo الحكم عليه.",
     sendersTitle: "من يراسلك؟",
     letters: (count: number) => (count === 1 ? "رسالة واحدة" : `الرسائل: ${count}`),
-    open: (count: number) => `المفتوحة: ${count}`,
     noSenders: "لم يقرأ Helo بعد اسم مرسل في رسائلك.",
     sameName: "الرسائل مجمّعة حسب اسم المرسل كما قرأه Helo. قد يظهر مكتب واحد مرتين إن كُتب اسمه بطريقتين.",
   },
@@ -451,7 +452,6 @@ export const ar: Messages = {
     removeAsk: (name) => `أتحذف ${name}؟`,
     removeText: "تبقى رسائله، وتصبح عندها لكل أهل المنزل.",
     letters: (count) => `الرسائل: ${count}`,
-    household: "المنزل",
-    person: "أنت",
+    who: (name, household) => `أنت ${name}، في منزل ${household}.`,
   },
 };

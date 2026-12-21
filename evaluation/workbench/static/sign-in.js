@@ -6,6 +6,6 @@ document.getElementById("form").addEventListener("submit", async (e) => {
   problem.textContent = "";
   try {
     await api("/sign-in", { method: "POST", body: { code: code.value } });
-    location.replace("/letters.html");
+    location.replace("/");
   } catch (error) { problem.textContent = error.message; code.select(); }
 });

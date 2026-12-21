@@ -4,38 +4,60 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api";
 import { direction, useWords, type Lang } from "../i18n";
-import { name, stepText, when } from "../logic";
+import { family, name, stepText, when, type Family } from "../logic";
 import { useLetter, useMe } from "../queries";
 import type { Deadline, Explanation, Fact, Job, Letter, Place, Reading } from "../types";
-import { Field, Mark, Notice, Spinner, problem, useAction, useConfirm, useTitle, useToast } from "../ui";
+import { Back, Band, Field, Fold, Icon, Loading, Mark, Notice, Peek, Spinner, Text, Tile, problem, useAction, useTitle, useToast, type IconName } from "../ui";
 import { Details } from "./Details";
-import { Viewer, type Point } from "./Viewer";
+import { isWide, Viewer, type Point } from "./Viewer";
 
 export function LetterPage() {
   const { id = "" } = useParams();
   const { t } = useWords();
   const { data: letter, error } = useLetter(id);
   const [spot, setSpot] = useState<Point | null>(null);
+  const [open, setOpen] = useState(false);  // the pages in a window of their own, on a phone
   const r = letter?.reading;
   useTitle(letter ? name(letter, t, r && !r.error ? r.type : null) : null);
   if (error) {
     return (
       <>
-        <Link className="back" to="/">{t.myLetters}</Link>
+        <Back to="/letters" />
         <Notice tone="bad"><p>{error instanceof ApiError && error.status === 404 ? error.message : problem(error, t)}</p></Notice>
       </>
     );
   }
-  if (!letter) return <p className="muted">{t.loading}</p>;
-  const point = (place: Place) => place.page && setSpot({ ...place, at: Date.now() });
+  if (!letter) return <Loading />;
+  const point = (place: Place) => {
+    if (!place.page) return;
+    setSpot({ ...place, at: Date.now() });
+    if (!isWide()) setOpen(true);
+  };
+  const reading = letter.jobs.some((j) => j.kind === "read");
+  const sender = r && !r.error ? r.facts.find((f) => f.kind === "sender")?.value : null;
+  const kind = family(r?.type, r?.facts?.some((f) => f.kind === "warning"));
+  const title = reading && (!r || r.error || r.old) ? t.read.title : !r ? t.read.notReadTitle : r.error ? t.read.errorTitle : name(letter, t, r.type);
   return (
     <>
-      <Link className="back" to="/">{t.myLetters}</Link>
+      <Band>
+        <Back to="/letters" />
+        <div className="title-row">
+        <Tile icon={kind} tone={kind} />
+        <div className="title">
+          {sender ? <p className="from">{["identity_document", "certificate"].includes(r!.type ?? "") ? t.view.issuedBy : t.view.from} <bdi>{sender}</bdi></p> : null}
+          <h1>{title}</h1>
+          {letter.invented ? <p className="small muted">{t.view.example}</p> : letter.done ? <div><Mark tone="good">{t.view.youAreDone}</Mark></div> : null}
+        </div>
+        </div>
+        {letter.pages.length ? (
+          <button className="see only-narrow" onClick={() => { setSpot(null); setOpen(true); }}><Peek id={letter.id} /><span className="see-words"><Icon name="file" />{t.view.seeLetter}</span></button>
+        ) : null}
+      </Band>
       <div className="two">
-        <div className="block">
+        <div className="letter">
           <Content letter={letter} point={point} />
         </div>
-        <Viewer letter={letter} spot={spot} />
+        <Viewer letter={letter} spot={spot} open={open} close={() => setOpen(false)} />
       </div>
     </>
   );
@@ -57,25 +79,22 @@ function Content({ letter, point }: { letter: Letter; point: (p: Place) => void 
       {r ? t.read.tryAgain : t.read.explain}
     </button>
   );
-  if (reading && (!r || r.error || r.old)) {
-    return (<><h1>{t.read.title}</h1><Working job={reading} /><Bottom letter={letter} /></>);
-  }
-  if (!r) return (<><h1>{t.read.notReadTitle}</h1><div>{again}</div><Details letter={letter} /><Bottom letter={letter} /></>);
+  const details = <div className="folds"><Details letter={letter} /></div>;
+  if (reading && (!r || r.error || r.old)) return <><Working job={reading} />{details}</>;
+  if (!r) return <><div>{again}</div>{details}</>;
   if (r.error) {
     return (
       <>
-        <h1>{t.read.errorTitle}</h1>
         <Notice tone="bad"><p>{r.error}</p><p>{t.read.newPhoto}</p></Notice>
         <div className="row">
           <Link className="button main" to={`/add?replaces=${letter.id}`}>{t.view.newPhoto}</Link>
           {again}
         </div>
-        <Details letter={letter} />
-        <Bottom letter={letter} />
+        {details}
       </>
     );
   }
-  return (<><Result letter={letter} reading={r} point={point} job={reading} /><Details letter={letter} /><Bottom letter={letter} /></>);
+  return <Result letter={letter} reading={r} point={point} job={reading} />;
 }
 
 function Working({ job }: { job: Job }) {
@@ -91,43 +110,39 @@ function Working({ job }: { job: Job }) {
   );
 }
 
-function Bottom({ letter }: { letter: Letter }) {
+/** The main button of the screen only once no date waits for an answer. */
+function Done({ letter, waiting }: { letter: Letter; waiting: boolean }) {
   const { t } = useWords();
   const toast = useToast();
   const navigate = useNavigate();
   const refresh = useRefresh(letter.id);
   const { run, busy } = useAction();
-  const [dialog, ask] = useConfirm();
   return (
-    <div className="row end">
-      {letter.reading && !letter.reading.error ? (
-        <button className={letter.done ? "" : "main"} disabled={busy} onClick={() => run(async () => {
-          await api.change(letter.id, { done: !letter.done });
-          await refresh();
-          if (!letter.done) { toast(t.view.markedDone); navigate("/"); }
-        })}>
-          {letter.done ? t.view.notDone : t.view.done}
-        </button>
-      ) : null}
-      <button className="danger" disabled={busy} onClick={async () => {
-        if (!(await ask(t.view.deleteAsk, t.view.deleteText, t.view.deleteConfirm))) return;
-        await run(async () => { await api.remove(letter.id); await refresh(); navigate("/"); });
-      }}>
-        {t.view.delete}
-      </button>
-      {dialog}
-    </div>
+    <button className={letter.done || waiting ? "big" : "main big"} disabled={busy} onClick={() => run(async () => {
+      await api.change(letter.id, { done: !letter.done });
+      await refresh();
+      if (letter.done) return;
+      const undo = () => run(async () => { await api.change(letter.id, { done: false }); await refresh(); });
+      toast(t.view.markedDone, { undo });
+      navigate("/");
+    })}>
+      {letter.done ? t.view.notDone : t.view.done}
+    </button>
   );
 }
 
 const MONEY = ["payment_due", "refund", "new_price"];
+const PRESSING = ["do", "danger"];
+const ABOUT: Record<string, { icon: IconName; tone: Family }> = {
+  do: { icon: "todo", tone: "office" }, danger: { icon: "alert", tone: "alert" }, money: { icon: "money", tone: "money" },
+  change: { icon: "change", tone: "contract" }, other: { icon: "file", tone: "plain" },
+};
 const DOUBTFUL = ["sender", "recipient", "printed_date", "amount", "choice"];
 
 function Result({ letter, reading: r, point, job }: { letter: Letter; reading: Reading; point: (p: Place) => void; job: Job | undefined }) {
   const { t, lang, day, money, list } = useWords();
   const refresh = useRefresh(letter.id);
   const { run, busy } = useAction();
-  const sender = r.facts.find((f) => f.kind === "sender")?.value;
   const warnings = r.facts.filter((f) => f.kind === "warning");
   const language = pick(r.explanations, lang);
   const e: Explanation | undefined = language ? r.explanations[language] : undefined;
@@ -137,11 +152,6 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
   const doubts = r.facts.filter((f) => !f.certain && DOUBTFUL.includes(f.kind));
   return (
     <>
-      <div className="title">
-        <h1>{name(letter, t, r.type)}</h1>
-        {sender ? <p className="from">{["identity_document", "certificate"].includes(r.type ?? "") ? t.view.issuedBy : t.view.from} <bdi>{sender}</bdi></p> : null}
-      </div>
-      {letter.invented ? <p className="badge">{t.view.example}</p> : letter.done ? <div><Mark tone="good">{t.view.youAreDone}</Mark></div> : null}
       {job ? (
         <div className="working" role="status"><Spinner /><div><strong>{t.read.again}</strong><p className="muted">{t.read.againHelp}</p></div></div>
       ) : !letter.invented && (r.old || !r.usual) ? (
@@ -191,44 +201,49 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
           ) : null}
         </section>
       ) : null}
+      {r.deadlines.length ? null : <p className="muted">{t.view.noDeadline}</p>}
       <section className="panel" aria-labelledby="short">
         <h2 id="short">{t.view.inShort}</h2>
-        {e?.missing ? <p className="muted" lang="en">{e.missing}</p> : e ? <div {...text}><p>{e.summary}</p><p>{e.request}</p></div> : null}
+        {e?.missing ? <p className="muted" lang="en">{e.missing}</p> : e ? <div {...text}><p><Text>{e.summary}</Text></p>{e.important?.points.some((p) => p.kind === "do") ? null : <p><Text>{e.request}</Text></p>}</div> : null}
+        {e && !e.missing ? <p className="small muted">{t.view.byAI}</p> : null}
         {e?.problems?.length ? <Notice tone="check"><p>{t.view.mayBeWrong} <span lang="en">{e.problems.join(" ")}</span></p></Notice> : null}
         {r.explained?.left_out.length ? <Notice tone="check"><p>{t.view.leavesOut(list(r.explained.left_out.map(String)))}</p></Notice> : null}
         {amounts.length ? (
           <dl className="sums">
             {amounts.map((f) => (
               <div key={f.id}>
+                <Tile icon="money" tone="money" />
                 <dt>{t.view.amount[f.detail]}</dt>
                 <dd className="num">{money(f.value!)} {f.certain ? null : <Mark tone="check">{t.mark.pleaseCheck}</Mark>} <ShowIt place={f} point={point} /></dd>
               </div>
             ))}
           </dl>
         ) : null}
+        <ToKnow explanation={e} text={text} point={point} careful={warnings.length > 0} />
       </section>
-      <ToKnow explanation={e} text={text} point={point} careful={warnings.length > 0} />
       {notices.length ? (
         <Notice>
           <p>{t.view.notice}</p>
           <ul>{notices.map((f) => <li key={f.id}><span className="quote" dir="auto">{f.source_text}</span> <ShowIt place={f} point={point} /></li>)}</ul>
         </Notice>
       ) : null}
-      {r.deadlines.length ? null : <Notice><p>{t.view.noDeadline}</p></Notice>}
-      {doubts.length ? (
-        <details className="panel">
-          <summary>{t.view.unsure(doubts.length)}</summary>
-          <ul className="plain-list">
-            {doubts.map((f) => (
-              <li key={f.id}>
-                <strong dir="auto">{doubtful(f, t.view, day, money)}</strong> <ShowIt place={f} point={point} />
-                <div className="small muted" lang="en">{f.reasons.join(" ")}</div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      <Everything letter={letter} reading={r} language={language ?? lang} point={point} />
+      <Done letter={letter} waiting={r.deadlines.some((x) => !letter.answers[x.key])} />
+      <div className="folds">
+        {doubts.length ? (
+          <Fold icon="ask" title={t.view.unsure(doubts.length)}>
+            <ul className="plain-list">
+              {doubts.map((f) => (
+                <li key={f.id}>
+                  <strong dir="auto">{doubtful(f, t.view, day, money)}</strong> <ShowIt place={f} point={point} />
+                  <div className="small muted" lang="en">{f.reasons.join(" ")}</div>
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        ) : null}
+        <Everything letter={letter} reading={r} language={language ?? lang} point={point} />
+        <Details letter={letter} />
+      </div>
     </>
   );
 }
@@ -246,9 +261,28 @@ function doubtful(f: Fact, v: { dateOfLetter: string; sender: string }, day: (is
   return f.value ?? v.sender;
 }
 
-export function ShowIt({ place, point }: { place: Place; point: (p: Place) => void }) {
+/** Where it stands in the letter (rule 6). Short, because it follows every point: "Page 2". */
+function ShowIt({ place, point }: { place: Place; point: (p: Place) => void }) {
   const { t } = useWords();
-  return place.page ? <button className="plain" type="button" onClick={() => point(place)}>{t.view.showIt}</button> : null;
+  if (!place.page) return null;
+  const page = t.search.page(place.page);
+  return (
+    <button className="plain place" type="button" onClick={() => point(place)} aria-label={`${page}: ${t.view.showIt}`} title={t.view.showIt}>
+      <Icon name="file" />{page}
+    </button>
+  );
+}
+
+/** The letter's own words right beside the question about them, so that a date can be checked without looking for it. */
+function Said({ place, text, point }: { place: Place; text: string; point: (p: Place) => void }) {
+  const { t } = useWords();
+  if (!place.page || !text) return <ShowIt place={place} point={point} />;
+  return (
+    <button className="paper-strip" type="button" onClick={() => point(place)}>
+      <span dir="auto"><span className="marker">{text}</span></span>
+      <span className="paper-link"><Icon name="file" />{t.view.showIt}</span>
+    </button>
+  );
 }
 
 /** What matters besides dates. Helo chose these points, so the list never claims to be complete (D42). */
@@ -256,25 +290,26 @@ function ToKnow({ explanation, text, point, careful }: { explanation?: Explanati
   const { t, list } = useWords();
   if (!explanation?.important) return null;
   const { points, left_out } = explanation.important;
+  // The first three, and whatever is asked or dangerous further down. The rest is one tap away.
+  const [first, rest] = [points.filter((p, i) => i < 3 || PRESSING.includes(p.kind)), points.filter((p, i) => i >= 3 && !PRESSING.includes(p.kind))];
+  const item = (p: (typeof points)[number], i: number) => (
+    <li key={i} className={PRESSING.includes(p.kind) ? "first" : undefined}>
+      <Tile {...(ABOUT[p.kind] ?? ABOUT.other!)} small />
+      <div>
+      {t.about[p.kind] ? <div className="about">{t.about[p.kind]}</div> : null}
+      <span {...text}><Text>{p.text}</Text></span> <ShowIt place={p} point={point} />
+      {p.doubts.length ? <div className="small"><Mark tone="check">{t.mark.pleaseCheck}</Mark> <span lang="en">{p.doubts.join(" ")}</span></div> : null}
+      </div>
+    </li>
+  );
   return (
-    <section className="panel" aria-labelledby="know">
-      <h2 id="know">{careful ? t.view.claims : t.view.toKnow}</h2>
-      {points.length ? (
-        <ul className="know">
-          {points.map((p, i) => (
-            <li key={i} className={p.kind === "do" || p.kind === "danger" ? "first" : undefined}>
-              {t.about[p.kind] ? <div className="about small">{t.about[p.kind]}</div> : null}
-              <span {...text}>{p.text}</span> <ShowIt place={p} point={point} />
-              {p.doubts.length ? <div className="small"><Mark tone="check">{t.mark.pleaseCheck}</Mark> <span lang="en">{p.doubts.join(" ")}</span></div> : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">{left_out.length ? t.view.noPoints : t.view.noFurther}</p>
-      )}
+    <>
+      <h2>{careful ? t.view.claims : t.view.toKnow}</h2>
+      {points.length ? <ul className="know">{first.map(item)}</ul> : <p className="muted">{left_out.length ? t.view.noPoints : t.view.noFurther}</p>}
+      {rest.length ? <details><summary>{t.view.morePoints(rest.length)}</summary><ul className="know">{rest.map(item)}</ul></details> : null}
       {points.length && left_out.length ? <Notice tone="check"><p>{t.view.notSearched(list(left_out.map(String)))}</p></Notice> : null}
       {points.length ? <p className="small muted">{t.view.picked}</p> : null}
-    </section>
+    </>
   );
 }
 
@@ -284,10 +319,10 @@ function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter
   const me = useMe().data;
   const refresh = useRefresh(letter.id);
   const { run, busy } = useAction();
-  const toast = useToast();
   const [changing, setChanging] = useState(false);
   const [value, setValue] = useState("");
   const [missingValue, setMissingValue] = useState("");
+  const [empty, setEmpty] = useState(false);  // asked to save without a date
   const answer = letter.answers[x.key] ?? null;
   const date = answer ?? x.date;
   const fact = reading.facts.find((f) => x.facts.includes(f.id));
@@ -304,24 +339,23 @@ function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter
         {careful ? <div><Mark tone="bad">{t.deadline.fromSuspicious}</Mark></div>
           : x.certain || answer ? null
           : <div><Mark tone="check">{t.deadline.notSure}</Mark>{x.reasons[0] ? <p className="small muted" lang="en">{x.reasons[0]}</p> : null}</div>}
-        {fact ? <div><ShowIt place={fact} point={point} /></div> : null}
+        {fact ? <Said place={fact} text={fact.source_text} point={point} /> : null}
         {missing ? (
           <div className="answer">
-            <Field type="date" label={missing[1]} help={t.deadline.workOut} value={missingValue} onChange={(e) => setMissingValue(e.target.value)} />
+            <Field type="date" error={empty && !missingValue ? t.deadline.choose : undefined} label={missing[1]} help={t.deadline.workOut} value={missingValue} onChange={(e) => setMissingValue(e.target.value)} />
             <div>
-              <button disabled={busy} onClick={() => missingValue ? run(async () => { await api.change(letter.id, { [missing[0]]: missingValue }); await refresh(); }) : toast(t.deadline.choose)}>
+              <button disabled={busy} onClick={() => missingValue ? run(async () => { await api.change(letter.id, { [missing[0]]: missingValue }); await refresh(); }) : setEmpty(true)}>
                 {t.deadline.saveAndWork}
               </button>
             </div>
           </div>
         ) : null}
-        {(
-          <div className="answer">
+        <div className="answer">
             {changing ? (
               <>
-                <Field type="date" label={t.deadline.which} value={value} onChange={(e) => setValue(e.target.value)} />
+                <Field type="date" error={empty && !value ? t.deadline.choose : undefined} label={t.deadline.which} value={value} onChange={(e) => setValue(e.target.value)} />
                 <div className="row">
-                  <button className="main" disabled={busy} onClick={() => (value ? save(value) : toast(t.deadline.choose))}>{t.deadline.save}</button>
+                  <button className="main" disabled={busy} onClick={() => (value ? save(value) : setEmpty(true))}>{t.deadline.save}</button>
                   <button onClick={() => setChanging(false)}>{t.deadline.cancel}</button>
                 </div>
               </>
@@ -333,14 +367,13 @@ function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter
             ) : (
               <>
                 <p><strong>{x.date ? t.deadline.isRight : t.deadline.unreadable}</strong></p>
-                <div className="row">
+                <div className="decide">
                   {x.date ? <button className="main" disabled={busy} onClick={() => save(x.date)}>{t.deadline.yes}</button> : null}
                   <button onClick={() => { setValue(date ?? ""); setChanging(true); }}>{x.date ? t.deadline.change : t.deadline.enter}</button>
                 </div>
               </>
             )}
-          </div>
-        )}
+        </div>
         {x.steps.length || x.reasons.length ? (
           <details>
             <summary>{t.deadline.how}</summary>
@@ -362,24 +395,24 @@ function Everything({ letter, reading: r, language, point }: { letter: Letter; r
   const { t, list } = useWords();
   const refresh = useRefresh(letter.id);
   const { run, busy } = useAction();
+  const [asked, setAsked] = useState(false);  // once asked for, it stands open when it is there
   const job = letter.jobs.find((j) => j.kind === "detail");
   const kept = r.detailed[language];
   const x = kept?.error ? null : kept;
   const write = (
-    <button className={x ? "" : "big"} disabled={busy} onClick={() => run(async () => { await api.detail(letter.id, language); await refresh(); })}>
+    <button className={x ? "" : "main"} disabled={busy} onClick={() => run(async () => { setAsked(true); await api.detail(letter.id, language); await refresh(); })}>
       {x ? t.detail.again : t.detail.explain}
     </button>
   );
   if (letter.jobs.some((j) => j.kind === "read")) return null;
-  if (job) return <Working job={job} />;
+  if (job) return <Fold icon="more" title={t.detail.title} open><Working job={job} /></Fold>;
   if (!x) {
     return (
-      <section className="panel">
-        <h2>{t.detail.more}</h2>
+      <Fold icon="more" title={t.detail.title}>
         <p className="muted">{t.detail.moreHelp}</p>
         {kept?.error ? <Notice tone="bad"><p lang="en">{kept.error}</p></Notice> : null}
         <div>{write}</div>
-      </section>
+      </Fold>
     );
   }
   const text = { lang: language, dir: direction(language) };
@@ -402,10 +435,9 @@ function Everything({ letter, reading: r, language, point }: { letter: Letter; r
   const open = groups.get("open") ?? [];
   groups.delete("open");
   return (
-    <section className="block" aria-labelledby="detail">
-      <h2 id="detail">{t.detail.title}</h2>
+    <Fold icon="more" title={t.detail.title} open={asked}>
       {groups.size ? (
-        <dl className="panel qa">
+        <dl className="qa">
           {[...groups.values()].map((qs, i) => (
             <div key={i}>
               {qs.map((q) => <dt key={q.question} lang="en">{q.question}</dt>)}
@@ -430,18 +462,18 @@ function Everything({ letter, reading: r, language, point }: { letter: Letter; r
       ) : null}
       {x.left_out.length ? <Notice tone="check"><p>{t.detail.notAll(list(x.left_out.map(String)))}</p></Notice> : null}
       {x.sections.map((s, i) => (
-        <details className="panel" key={i}>
+        <details key={i}>
           <summary {...text}>{s.title || t.detail.part(i + 1)}</summary>
           <ul className="plain-list">{s.points.map((p) => <li key={points.indexOf(p)}>{told(points.indexOf(p))}</li>)}</ul>
         </details>
       ))}
       {x.missed.length ? (
-        <details className="panel">
+        <details>
           <summary>{t.detail.missed(x.missed.length)}</summary>
           <ul className="plain-list">{x.missed.map((m, i) => <li key={i}><span dir="auto">{m.text}</span> <ShowIt place={m} point={point} /></li>)}</ul>
         </details>
       ) : null}
       <div className="row small">{write}<span className="muted">{t.detail.compare}</span></div>
-    </section>
+    </Fold>
   );
 }

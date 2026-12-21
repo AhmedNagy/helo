@@ -18,3 +18,9 @@ export const useLetter = (id: string, enabled = true) =>
 export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });
 
 export const useCalendars = () => useQuery({ queryKey: ["calendars"], queryFn: api.calendars });
+
+/** The one amount an open letter asks for, if code could confirm it (D71). */
+export function useAmounts() {
+  const { data } = useQuery({ queryKey: ["to-pay", "", "", ""], queryFn: () => api.toPay("", "", "") });
+  return (letter: string) => data?.items.find((x) => x.counted && x.document === letter)?.amount;
+}

@@ -17,6 +17,10 @@ export interface Words {
   /** A calendar day such as 2027-01-15, without time zones getting in the way. */
   day: (iso: string | null | undefined, weekday?: boolean) => string;
   daysLeft: (iso: string) => string;
+  /** A day in the narrow column of a list. */
+  short: (iso: string) => { number: string; month: string; weekday: string; year: string; day: string };
+  /** "December 2026", from "2026-12". */
+  month: (yearMonth: string) => string;
   money: (value: string) => string;
   /** An amount whose currency the letter does not name. */
   number: (value: string) => string;
@@ -29,6 +33,9 @@ export function words(lang: Lang): Words {
   const locale = LOCALE[lang];
   const days = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const weekdays = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+  const monthYear = part({ month: "long", year: "numeric" });
+  const [dayOf, monthOf, weekdayOf, yearOf] = [part({ day: "numeric", month: "short" }), part({ month: "short" }), part({ weekday: "short" }), part({ year: "numeric" })] as const;
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const lists = new Intl.ListFormat(locale, { type: "conjunction" });
   return {
@@ -42,6 +49,11 @@ export function words(lang: Lang): Words {
       if (Math.abs(n) > 100) return relative.format(Math.round(n / 30.4), "month");
       return relative.format(n, "day");
     },
+    short: (iso) => {
+      const at = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+      return { number: String(at.getUTCDate()), month: monthOf.format(at).replace(".", ""), day: dayOf.format(at), weekday: weekdayOf.format(at).replace(".", ""), year: yearOf.format(at) };
+    },
+    month: (yearMonth) => monthYear.format(new Date(`${yearMonth}-01T12:00:00Z`)),
     money: (value) => {
       const [amount = "", currency] = value.split(" ");
       const number = Number(amount);

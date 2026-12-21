@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { useWords } from "../i18n";
 import type { Me } from "../types";
-import { Field, useAction, useToast } from "../ui";
+import { Field, Fold, useAction, useToast } from "../ui";
 
 export function YourData({ me }: { me: Me }) {
   const { t } = useWords();
@@ -25,13 +25,12 @@ export function YourData({ me }: { me: Me }) {
 
   return (
     <>
-      <section className="panel" aria-labelledby="data">
-        <h2 id="data">{t.data.title}</h2>
+      <Fold id="data" icon="save" title={t.data.title}>
         <p className="muted">{t.data.exportHelp}</p>
         <div><a className="button" href="/api/export" download>{t.data.export}</a></div>
-      </section>
-      <form className="panel danger-zone" aria-labelledby="delete-household" onSubmit={remove}>
-        <h2 id="delete-household">{t.data.deleteTitle}</h2>
+      </Fold>
+      <Fold id="delete-household" icon="trash" tone="alert" title={t.data.deleteTitle}>
+      <form className="block" onSubmit={remove}>
         <p>{t.data.deleteHelp}</p>
         <Field label={t.data.deleteName(me.household)} autoComplete="off" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         {me.signed_in ? (
@@ -41,6 +40,7 @@ export function YourData({ me }: { me: Me }) {
           <button className="danger" disabled={busy || confirm.trim().toLowerCase() !== me.household.trim().toLowerCase()}>{t.data.deleteButton}</button>
         </div>
       </form>
+      </Fold>
     </>
   );
 }

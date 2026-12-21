@@ -31,21 +31,25 @@ It does all of that **on your own computer**. No letter ever leaves the house.
 
 <p align="center">
   <img src="assets/screenshots/letter.png" alt="A tax notice in Helo: two deadlines on the left, the letter on the right with the payment sentence highlighted" width="100%">
-  <br><sub>A tax notice. <b>Show in the letter</b> marks the sentence a date was read from, so you can check it yourself.</sub>
+  <br><sub>A tax notice. The sentence a date was read from stands beside the question, and <b>Show in the letter</b> marks it on the page.</sub>
 </p>
 
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="assets/screenshots/phone-overview.png" alt="The overview on a phone: what to do next, sorted by date" width="100%"><br>
-      <sub><b>What to do next</b><br>Every date from every letter, soonest first.</sub>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-overview.png" alt="The first screen on a phone: who asks for what and by when, with the top of that letter looking out of its envelope" width="100%"><br>
+      <sub><b>What to do next</b><br>The next thing large, with its letter. The rest in a short list.</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-letters.png" alt="The list of letters on a phone: each with a coloured picture for its kind, the amount and the next date" width="100%"><br>
+      <sub><b>All letters</b><br>Each kind has its picture, with the amount and the next date.</sub>
+    </td>
+    <td align="center" width="25%">
       <img src="assets/screenshots/phone-careful.png" alt="A warning on a suspicious letter: gift cards, text addressed to a computer, a bank account outside Germany" width="100%"><br>
       <sub><b>Be careful with this letter</b><br>Signs of a scam, each with its place in the letter.</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="assets/screenshots/phone-arabic.png" alt="The overview in Arabic, laid out right to left" width="100%"><br>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-arabic.png" alt="The list of letters in Arabic, laid out right to left" width="100%"><br>
       <sub><b>بالعربية</b><br>The whole app, right to left.</sub>
     </td>
   </tr>
@@ -114,7 +118,7 @@ On the German samples, all 48 basic details (sender, type, dates, amounts) are r
 
 You need a Mac with Apple silicon and **macOS 26** or later, Apple's command line tools and [uv](https://docs.astral.sh/uv/). Helo reads with **Qwen4 35B**, installed with the [Unsloth](https://unsloth.ai) app as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory.
 
-The quickest look is the workbench, Helo's test tool, with 20 invented letters in three languages:
+The quickest look needs no database. The workbench is the tool Helo is tested with, not the app itself, and comes with 20 invented letters in three languages:
 
 ```bash
 uv run helo-eval workbench --demo

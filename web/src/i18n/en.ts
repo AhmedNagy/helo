@@ -15,8 +15,11 @@ const n = (count: number, one: string, other: string) => `${count} ${count === 1
 export const en = {
   skip: "Skip to content",
   myLetters: "My letters",
-  settings: "Settings",
-  nav: { letters: "Letters", questions: "Questions", settings: "Settings" },
+  nav: { todo: "To do", letters: "Letters", add: "Add", ask: "Ask", settings: "Settings" },
+  back: "Back",
+  close: "Close",
+  showPassword: "Show",
+  hidePassword: "Hide",
   offline: "Helo cannot be reached. Is it still running on the computer?",
   failed: "That did not work. Please try again.",
   loading: "Loading",
@@ -25,7 +28,7 @@ export const en = {
 
   mark: {
     done: "Done", beingRead: "Being read", notRead: "Not read yet", couldNotRead: "Could not be read", suspicious: "Suspicious",
-    pleaseCheck: "Please check", read: "Read", confirmed: "You confirmed this date", confirm: "Please confirm the date",
+    pleaseCheck: "Please check", read: "Read", confirmed: "You confirmed this date", confirm: "Date not checked",
     suspiciousLetter: "Suspicious letter",
   },
 
@@ -46,8 +49,9 @@ export const en = {
   unreadable: "A letter Helo could not read",
 
   home: {
+    look: "Open the letter",
+    asksFor: (sender: string, amount: string) => `\u2068${sender}\u2069 asks for ${amount}`,
     welcomeTitle: "Understand your letters",
-    add: "Add a letter",
     addFirst: "Add your first letter",
     welcome: "Take a photo of a letter or document. Helo tells you what it is about, what you need to know, and which dates matter.",
     privacy: "Your letters are read on your own computer and are not sent anywhere. Helo explains. It does not give legal advice.",
@@ -59,12 +63,14 @@ export const en = {
     past: (count: number) => `${n(count, "date", "dates")} already passed`,
     basedOn: (count: number) =>
       `Based on ${count === 1 ? "the 1 letter" : `the ${count} letters`} you added and have not marked as done. Helo does not know about other letters.`,
-    all: "All letters",
-    noDate: "Helo found no date for this",
     everybody: "Everybody",
     showFor: "Show letters for",
     for: (name: string) => `For ${name}`,
-    example: "These letters are invented examples.",
+    after: "After that",
+    moreDates: (count: number) => n(count, "more date", "more dates"),
+    undated: "Asked of you, without a date",
+    reading: (count: number) => (count === 1 ? "Helo is reading a letter" : `Helo is reading ${count} letters`),
+    done: (count: number) => `Done (${count})`,
   },
 
   date: {
@@ -78,7 +84,6 @@ export const en = {
 
   add: {
     title: "Add a letter",
-    pages: "1. The pages",
     pagesHelp: "Lay the letter flat in good light, with all four corners in the picture. Add every page, also the back if something is printed on it.",
     takePhoto: "Take a photo",
     nextPhoto: "Photograph the next page",
@@ -88,7 +93,7 @@ export const en = {
     remove: (page: number) => `Remove page ${page}`,
     removeShort: "Remove",
     page: (page: number) => `Page ${page}`,
-    when: "2. When did it arrive?",
+    when: "When did it arrive?",
     whenHelp: "Some periods start on the day a letter arrives.",
     today: "Today",
     yesterday: "Yesterday",
@@ -99,7 +104,7 @@ export const en = {
     whenLabel: "When the letter arrived",
     envelope: "It came in a yellow envelope with a date written on it",
     envelopeDate: "Date written on the envelope",
-    language: "3. Which language is it written in?",
+    language: "Written in",
     languageLabel: "Language of the letter",
     submit: "Explain this letter",
     adding: "Adding the letter",
@@ -109,7 +114,7 @@ export const en = {
     moveEarlier: (page: number) => `Move page ${page} earlier`,
     moveLater: (page: number) => `Move page ${page} later`,
     sending: (percent: number) => `Sending the pages: ${percent} %`,
-    who: "4. Who is it for?",
+    who: "For",
     whoLabel: "Who the letter is for",
     everybody: "The whole household",
     replaceTitle: "Take a new photo",
@@ -141,13 +146,13 @@ export const en = {
   },
 
   view: {
+    byAI: "An AI wrote this text. It can be wrong, so compare important points with the letter.",
     from: "From", issuedBy: "Issued by",
     example: "This is an example. The letter is invented.",
     youAreDone: "You are done with this letter",
     done: "I am done with this letter",
     notDone: "Not done after all",
     markedDone: "Marked as done.",
-    delete: "Delete",
     deleteAsk: "Delete this letter?",
     deleteText: "The pages and everything Helo wrote about them are deleted. This cannot be undone.",
     deleteConfirm: "Delete the letter",
@@ -182,7 +187,7 @@ export const en = {
     poorUnclear: (page: number) => `The photo of page ${page} is hard to read, so Helo is not sure about what it found.`,
     poorHelp: "A new photo helps: the letter flat, in good light, with all four corners in the picture.",
     newPhoto: "Take a new photo",
-    details: "Details",
+    details: "Details, files and deleting",
     change: "Change the details",
     name: "Name of the letter",
     nameHelp: "Optional. Helo names it after its kind.",
@@ -209,6 +214,7 @@ export const en = {
     lookAlike: (letters: string) => `This looks like ${letters}: nearly the same text and the same date. If you added the same letter twice, you can delete one of them.`,
     noPages: "The pages cannot be shown.",
     pagesLater: "The pages appear here once Helo has read the letter.",
+    morePoints: (count: number) => n(count, "more point", "more points"),
   },
 
   deadline: {
@@ -236,8 +242,7 @@ export const en = {
   },
 
   detail: {
-    title: "In detail",
-    more: "Want to know more?",
+    title: "Everything in detail",
     moreHelp: "Helo can go through the whole letter point by point. That takes one to two minutes for each page.",
     explain: "Explain everything in detail",
     again: "Write it again",
@@ -320,7 +325,7 @@ export const en = {
 
   search: {
     label: "Search your letters",
-    placeholder: "A word, name or number",
+    placeholder: "Word or name",
     button: "Search",
     title: "Search",
     kind: "Kind of letter",
@@ -333,11 +338,12 @@ export const en = {
     results: (count: number) => (count === 1 ? "1 letter" : `${count} letters`),
     many: "Showing the newest 50. Add a word or a date to narrow it down.",
     page: (page: number) => `Page ${page}`,
+    narrow: "Narrow the search",
   },
 
   ask: {
     freeTitle: "Ask about your letters",
-    freeHelp: "Ask in your own words. Helo answers only from your letters, shows where each answer comes from, and does not give advice.",
+    freeHelp: "An AI answers, only from your letters, and shows where it found the answer. It can be wrong, and it does not give advice.",
     placeholder: "For example: What does the tax office want from me?",
     send: "Ask",
     thinking: "Helo is looking through your letters. This takes about a minute; you can leave this page meanwhile.",
@@ -351,13 +357,10 @@ export const en = {
     noSender: (name: string) => `Helo has no letter from “${name}”. It looked through all letters instead.`,
     datesBeside: "Dates in these letters",
     dropped: (count: number) => (count === 1 ? "Helo left out one sentence it could not find in your letters." : `Helo left out ${count} sentences it could not find in your letters.`),
-    outside: (count: number) => (count === 1 ? "One more date lies outside this time. Every date is under Letters." : `${count} more dates lie outside this time. Every date is under Letters.`),
+    outside: (count: number) => (count === 1 ? "One more date lies outside this time. Every date is under To do." : `${count} more dates lie outside this time. Every date is under To do.`),
     dueNone: "Helo found no date in this time in the letters it has. It only knows the letters it was given.",
     lettersFrom: (name: string) => `Letters from ${name}`,
     forget: "Delete",
-    title: "Questions about your letters",
-    link: "Questions about your letters",
-    intro: "Helo answers these from the facts it checked in your letters. It only knows the letters it was given.",
     payTitle: "How much do the open letters ask for?",
     period: "When",
     allOpen: "All open letters",
@@ -366,7 +369,6 @@ export const en = {
     total: (letters: number) => `Asked for in ${letters === 1 ? "1 letter" : `${letters} letters`}`,
     byDate: (day: string) => `By ${day}`,
     noDate: "No date found",
-    confirm: "Please confirm the date",
     notAdded: "Not added to the total",
     why: {
       unsure: "Helo could not confirm this amount in the letter.",
@@ -379,7 +381,6 @@ export const en = {
     notAdvice: "This adds up what the letters ask for. Whether a claim is right is not something Helo can judge.",
     sendersTitle: "Who writes to you?",
     letters: (count: number) => (count === 1 ? "1 letter" : `${count} letters`),
-    open: (count: number) => `${count} open`,
     noSenders: "Helo has not read a sender in your letters yet.",
     sameName: "Letters are grouped by the sender's name as Helo read it. Two spellings of one office may show up apart.",
   },
@@ -453,8 +454,7 @@ export const en = {
     removeAsk: (name: string) => `Remove ${name}?`,
     removeText: "Their letters stay, and then are for the whole household.",
     letters: (count: number) => (count === 1 ? "1 letter" : `${count} letters`),
-    household: "Household",
-    person: "You are",
+    who: (name: string, household: string) => `You are ${name}, in the household ${household}.`,
   },
 };
 

@@ -1,151 +1,148 @@
-// The overview: what is next, then every letter. Never "nothing is due" (rule 7, R20).
-import { Link, useSearchParams } from "react-router";
+// What to do next, and nothing else: the first thing large, with its letter, the others in a short list. Every letter has
+// its own page. Never "nothing is due" (rule 7, R20).
+import { Link } from "react-router";
 import { useWords } from "../i18n";
-import { dateOf, name, plan, status, TONE, when, type Task } from "../logic";
-import type { Job, Person, Summary } from "../types";
-import { Mark, Notice, Segments, useTitle } from "../ui";
-import { useOverview, usePeople } from "../queries";
-import { CalendarWarnings } from "./Reminders";
-import { SearchBox } from "./Search";
+import { addDays, family, isoToday, name, plan, when, type Task } from "../logic";
+import type { Summary } from "../types";
+import { Band, Fold, Icon, Loading, Mark, Notice, Peek, Spinner, Text, Tile, useTitle } from "../ui";
+import { useAmounts, useOverview } from "../queries";
+import { PersonTag, useWho, WhoFilter, type Who } from "../who";
+import { CalendarHint, CalendarWarnings } from "./Reminders";
+
+const SHOWN = 5;
 
 export function Home() {
   const { t } = useWords();
   const { data } = useOverview();
-  const people = usePeople().data ?? [];
-  const [params, setParams] = useSearchParams();
-  useTitle(data?.documents.length ? t.myLetters : t.home.welcomeTitle);
-  if (!data) return <p className="muted">{t.loading}</p>;
-  // Letters for one person, and those for the whole household, which concern everybody.
-  const only = people.some((p) => p.id === params.get("for")) ? params.get("for") : null;
-  const letters = only ? data.documents.filter((d) => d.concerns === only || !d.concerns) : data.documents;
-  const { open, unclear, next, later, past, asked } = plan(letters);
-  const jobOf = (id: string) => data.jobs.find((j) => j.document_id === id);
-  const add = (
-    <Link className="button main big" to="/add">
-      {data.documents.length ? t.home.add : t.home.addFirst}
-    </Link>
-  );
+  const who = useWho();
+  const amounts = useAmounts();
+  const amountOf = (x: Task) => (x.deadline.action === "pay" ? amounts(x.letter.id) : undefined);
+  useTitle(data?.documents.length ? t.home.next : t.home.welcomeTitle);
+  if (!data) return <Loading />;
+  const missing = data.model_ready === false ? <Notice tone="bad"><p>{t.home.modelMissing}</p><p>{t.home.modelMissingKept}</p></Notice> : null;
+  if (!data.documents.length) {
+    return (
+      <>
+        <Band>
+          <h1>{t.home.welcomeTitle}</h1>
+          <p>{t.home.welcome}</p>
+          <Link className="button main big" to="/add"><Icon name="camera" />{t.home.addFirst}</Link>
+        </Band>
+        {missing}
+        <p className="muted">{t.home.privacy}</p>
+      </>
+    );
+  }
+  const { open, unclear, next, later, past, asked } = plan(data.documents.filter(who.shows));
+  const first = next[0] ?? unclear[0];
+  const after = [...next.slice(1), ...unclear].filter((x) => x !== first);
+  const more = after.length > SHOWN + 1 ? after.slice(SHOWN) : [];
+  const reading = data.documents.filter((d) => (!d.result || d.result.error) && data.jobs.some((j) => j.document_id === d.id));
+  const row = (x: Task, year = false) => <TaskRow key={x.letter.id + x.deadline.key} task={x} amount={amountOf(x)} who={who} year={year} />;
   return (
     <>
-      <div className="head">
-        <h1>{data.documents.length ? t.myLetters : t.home.welcomeTitle}</h1>
-        {data.documents.length ? add : null}
-      </div>
-      {data.documents.length ? <SearchBox /> : null}
-      {people.length && data.documents.length ? (
-        <Segments<string> label={t.home.showFor} value={only ?? ""} choose={(v) => setParams(v ? { for: v } : {}, { replace: true })}
-          options={[["", t.home.everybody], ...people.map((p): [string, string] => [p.id, p.name])]} />
+      <Band>
+        <WhoFilter who={who} />
+        {first ? <First task={first} amount={amountOf(first)} who={who} /> : <><h1>{t.home.next}</h1>{asked.length ? null : <p>{t.home.nothingFound}</p>}</>}
+      </Band>
+      {missing}
+      <CalendarWarnings calendars={data.calendars ?? []} />
+      {reading.length ? (
+        <Link className="working" to={reading.length === 1 ? `/letters/${reading[0]!.id}` : "/letters"} role="status">
+          <Spinner /><strong>{t.home.reading(reading.length)}</strong>
+        </Link>
       ) : null}
-      {data.documents.length ? null : (
-        <section className="panel welcome">
-          <p>{t.home.welcome}</p>
-          <div>{add}</div>
-          <p className="muted">{t.home.privacy}</p>
-        </section>
-      )}
-      {data.documents.length ? <CalendarWarnings calendars={data.calendars ?? []} /> : null}
-      {data.model_ready === false ? (
-        <Notice tone="bad">
-          <p>{t.home.modelMissing}</p>
-          <p>{t.home.modelMissingKept}</p>
-        </Notice>
-      ) : null}
-      {data.documents.length ? (
-        <section className="block" aria-labelledby="next">
-          <h2 id="next">{t.home.next}</h2>
-          {next.length || unclear.length || asked.length ? (
-            <ul className="todo">
-              {[...unclear, ...next].map((task) => <TaskRow key={`${task.letter.id}${task.deadline.key}`} task={task} />)}
-              {asked.map((d) => <Asked key={d.id} letter={d} />)}
-            </ul>
-          ) : (
-            <Notice><p>{t.home.nothingFound}</p></Notice>
-          )}
-          {later.length ? (
-            <details>
-              <summary>{t.home.later(later.length)}</summary>
-              <ul className="todo">{later.map((task) => <TaskRow key={`${task.letter.id}${task.deadline.key}`} task={task} />)}</ul>
-            </details>
-          ) : null}
-          {past.length ? (
-            <details>
-              <summary>{t.home.past(past.length)}</summary>
-              <ul className="todo">{past.map((task) => <TaskRow key={`${task.letter.id}${task.deadline.key}`} task={task} />)}</ul>
-            </details>
-          ) : null}
-          <p className="small muted">{t.home.basedOn(open.length)}</p>
+      {after.length ? (
+        <section aria-labelledby="after">
+          <h2 id="after">{t.home.after}</h2>
+          <ul className="list">{after.slice(0, after.length - more.length).map((x) => row(x))}</ul>
         </section>
       ) : null}
-      {data.documents.length ? (
-        <section className="block" aria-labelledby="all">
-          <h2 id="all">{t.home.all}</h2>
-          <ul className="letters">
-            {[...open].reverse().concat(letters.filter((d) => d.done).reverse()).map((d) => (
-              <LetterRow key={d.id} letter={d} job={jobOf(d.id)} people={people} />
-            ))}
-          </ul>
+      {asked.length ? (
+        <section aria-labelledby="undated">
+          <h2 id="undated">{t.home.undated}</h2>
+          <ul className="list">{asked.map((d) => <Asked key={d.id} letter={d} who={who} />)}</ul>
         </section>
       ) : null}
+      {more.length || later.length || past.length ? (
+        <div className="folds">
+          {more.length ? <Fold icon="more" title={t.home.moreDates(more.length)}><ul className="list">{more.map((x) => row(x))}</ul></Fold> : null}
+          {later.length ? <Fold icon="visit" title={t.home.later(later.length)}><ul className="list">{later.map((x) => row(x, true))}</ul></Fold> : null}
+          {past.length ? <Fold icon="clock" title={t.home.past(past.length)}><ul className="list">{past.map((x) => row(x, true))}</ul></Fold> : null}
+        </div>
+      ) : null}
+      <p className="small muted">{t.home.basedOn(open.length)}</p>
+      {data.calendars?.length ? null : <CalendarHint />}
     </>
   );
 }
 
-function TaskRow({ task }: { task: Task }) {
-  const { t, day, daysLeft } = useWords();
-  const { letter, deadline, date } = task;
+/** The next thing. It says what the letter asks for, never what somebody should do (rule 10). */
+function First({ task: { letter, deadline, date }, amount, who }: { task: Task; amount: string | undefined; who: Who }) {
+  const { t, day, daysLeft, money } = useWords();
   const result = letter.result!;
+  const sender = result.sender ?? name(letter, t);
+  const asks = !result.warnings && amount;
+  return (
+    <div className="first">
+      {asks ? null : <p className="from"><bdi>{sender}</bdi></p>}
+      <h1><span className="hidden">{t.home.next}: </span>{result.warnings ? t.view.careful : asks ? t.home.asksFor(sender, money(amount)) : t.todo[deadline.action] ?? t.todo.other}</h1>
+      <p className="when num">{date ? when(deadline.action, day(date, true), t) : t.date.unclear}</p>
+      <p className="meta">
+        {date ? <span>{daysLeft(date)}</span> : null}
+        <State task={{ letter, deadline, date }} />
+        <PersonTag who={who} id={letter.concerns} />
+      </p>
+      <Link className="button main big" to={`/letters/${letter.id}`}>{t.home.look}</Link>
+      <Link to={`/letters/${letter.id}`} tabIndex={-1} aria-hidden="true"><Peek id={letter.id} /></Link>
+    </div>
+  );
+}
+
+function State({ task: { letter, deadline } }: { task: Task }) {
+  const { t } = useWords();
+  return letter.result!.warnings ? <Mark tone="bad">{t.mark.suspiciousLetter}</Mark> : deadline.answer ? null : <Mark tone="check">{t.mark.confirm}</Mark>;
+}
+
+function TaskRow({ task, amount, who, year }: { task: Task; amount: string | undefined; who: Who; year: boolean }) {
+  const { t, day, daysLeft, money, short } = useWords();
+  const { letter, deadline, date } = task;
+  const parts = date ? short(date) : null;
   return (
     <li>
       <Link to={`/letters/${letter.id}`}>
-        <span className="what">{t.todo[deadline.action] ?? t.todo.other}</span>
-        <span className="when num">{date ? when(deadline.action, day(date, true), t) : t.date.unclear}</span>
-        <span className="muted">
-          {date ? daysLeft(date) : null}
-          {date && result.sender ? " · " : null}
-          {result.sender ? <bdi>{result.sender}</bdi> : null}
+        <span className={`date${date && date <= addDays(isoToday(), 7) && !year ? " soon" : ""}`} aria-hidden="true">
+          {parts ? <><span>{year ? parts.year : parts.weekday}</span><b>{parts.number}</b><span>{parts.month}</span></> : <b>?</b>}
         </span>
-        {result.warnings ? <Mark tone="bad">{t.mark.suspiciousLetter}</Mark>
-          : deadline.answer ? <Mark tone="good">{t.mark.confirmed}</Mark>
-          : <Mark tone="check">{t.mark.confirm}</Mark>}
+        <span className="body">
+          <span className="top-line">
+            <span className="what">{t.todo[deadline.action] ?? t.todo.other}</span>
+            {amount && !letter.result!.warnings ? <span className="chip t-money num">{money(amount)}</span> : null}
+          </span>
+          <bdi className="who">{letter.result!.sender ?? name(letter, t)}</bdi>
+          <span className="hidden">{date ? when(deadline.action, day(date, true), t) : null}</span>
+          <span className="meta">
+            <span>{date ? daysLeft(date) : t.date.unclear}</span>
+            <State task={task} />
+            <PersonTag who={who} id={letter.concerns} />
+          </span>
+        </span>
       </Link>
     </li>
   );
 }
 
-function Asked({ letter }: { letter: Summary }) {
+function Asked({ letter, who }: { letter: Summary; who: Who }) {
   const { t } = useWords();
   return (
     <li>
       <Link to={`/letters/${letter.id}`}>
-        <span className="what">{name(letter, t)}</span>
-        <span className="asks" dir="auto">{letter.result!.asks}</span>
-        <span className="muted">
-          {t.home.noDate}
-          {letter.result!.sender ? <> · <bdi>{letter.result!.sender}</bdi></> : null}
+        <Tile icon={family(letter.result!.type)} tone={family(letter.result!.type)} />
+        <span className="body">
+          <span dir="auto"><Text>{letter.result!.asks ?? ""}</Text></span>
+          <bdi className="who">{letter.result!.sender ?? name(letter, t)}</bdi>
+          {letter.concerns ? <span className="meta"><PersonTag who={who} id={letter.concerns} /></span> : null}
         </span>
-      </Link>
-    </li>
-  );
-}
-
-function LetterRow({ letter, job, people }: { letter: Summary; job: Job | undefined; people: Person[] }) {
-  const { t, day } = useWords();
-  const r = letter.result;
-  const ends = r?.deadlines.find((x) => x.action === "expire" && dateOf(x));
-  const headline = !r || r.error || r.warnings ? null : r.type === "identity_document" && ends ? t.date.validUntil(day(dateOf(ends))) : r.headline;
-  const state = status(letter, job);
-  const person = people.find((p) => p.id === letter.concerns);
-  return (
-    <li className={letter.done ? "over" : undefined}>
-      <Link to={`/letters/${letter.id}`}>
-        <span className="what">{name(letter, t)}</span>
-        {r?.sender ? <span dir="auto">{r.sender}</span> : null}
-        {headline ? <span className="headline small" dir="auto">{headline}</span> : null}
-        <span className="small muted">
-          {letter.arrival_date ? t.date.arrived(day(letter.arrival_date)) : t.date.added(day(letter.added_at))}
-          {person ? <> · {t.home.for(person.name)}</> : null}
-        </span>
-        <Mark tone={TONE[state]}>{t.mark[state]}</Mark>
       </Link>
     </li>
   );

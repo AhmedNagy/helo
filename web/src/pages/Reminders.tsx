@@ -7,10 +7,10 @@ import { api } from "../api";
 import { useWords } from "../i18n";
 import { useCalendars, usePeople } from "../queries";
 import type { Calendar } from "../types";
-import { Field, Mark, Notice, Segments, useAction, useConfirm, useToast } from "../ui";
+import { Field, Fold, Mark, Notice, Segments, useAction, useConfirm, useToast } from "../ui";
 
 export function Reminders() {
-  const { t } = useWords();
+  const { t, list } = useWords();
   const calendars = useCalendars().data ?? [];
   const people = usePeople().data ?? [];
   const client = useQueryClient();
@@ -28,8 +28,7 @@ export function Reminders() {
   }
 
   return (
-    <section className="panel" aria-labelledby="reminders">
-      <h2 id="reminders">{t.reminders.title}</h2>
+    <Fold id="reminders" icon="bell" tone="money" title={t.reminders.title} value={calendars.length ? list(calendars.map((c) => c.name)) : null}>
       <p className="muted">{t.reminders.intro}</p>
       <p className="small muted">{t.reminders.privacy}</p>
       {calendars.length ? <ul className="devices">{calendars.map((c) => <Row key={c.id} calendar={c} />)}</ul> : null}
@@ -43,10 +42,10 @@ export function Reminders() {
                 options={[["", t.home.everybody], ...people.map((p): [string, string] => [p.id, p.name])]} />
             </div>
           ) : null}
-          <div><button className="main" disabled={busy || !name.trim()}>{t.reminders.make}</button></div>
+          <div><button className="main" disabled={busy}>{t.reminders.make}</button></div>
         </form>
       )}
-    </section>
+    </Fold>
   );
 }
 
@@ -91,7 +90,7 @@ function Row({ calendar: c }: { calendar: Calendar }) {
     <li>
       <div>
         <strong dir="auto">{c.name}</strong>
-        {person ? <span className="muted"> · {t.home.for(person.name)}</span> : null}
+        {person ? <div className="small muted">{t.home.for(person.name)}</div> : null}
         <div className="small">
           {c.stale ? <Mark tone="check">{c.last_fetched_at ? t.reminders.fetched(day(c.last_fetched_at.slice(0, 10))) : t.reminders.never}</Mark>
             : <span className="muted">{c.last_fetched_at ? t.reminders.fetched(day(c.last_fetched_at.slice(0, 10))) : t.reminders.never}</span>}
@@ -111,13 +110,6 @@ function Row({ calendar: c }: { calendar: Calendar }) {
 export function CalendarWarnings({ calendars }: { calendars: Calendar[] }) {
   const { t, day } = useWords();
   const stale = calendars.filter((c) => c.stale);
-  if (!calendars.length) {
-    return (
-      <div className="reminder-hint">
-        <span>{t.reminders.none}</span> <Link to="/settings#reminders">{t.reminders.setUp}</Link>
-      </div>
-    );
-  }
   if (!stale.length) return null;
   return (
     <Notice tone="check">
@@ -127,4 +119,10 @@ export function CalendarWarnings({ calendars }: { calendars: Calendar[] }) {
       <p>{t.reminders.staleHelp}</p>
     </Notice>
   );
+}
+
+/** Until there is a calendar, the end of the first page offers one. */
+export function CalendarHint() {
+  const { t } = useWords();
+  return <p className="muted links">{t.reminders.none} <Link to="/settings#reminders">{t.reminders.setUp}</Link></p>;
 }

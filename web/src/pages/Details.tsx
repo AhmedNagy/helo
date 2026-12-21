@@ -1,12 +1,14 @@
-// A letter's own details: correct them (R21), see who it is for (R6), download the originals (R3), and what was changed.
+// A letter's own details: correct them (R21), see who it is for (R6), download the originals (R3), what was changed, and
+// deleting it (R23).
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { api, fileUrl } from "../api";
 import { useWords } from "../i18n";
 import { isoToday } from "../logic";
 import { usePeople } from "../queries";
 import type { Change, Letter } from "../types";
-import { Field, Segments, useAction, useToast } from "../ui";
+import { Field, Fold, Segments, useAction, useConfirm, useToast } from "../ui";
 
 export function Details({ letter }: { letter: Letter }) {
   const { t, day } = useWords();
@@ -14,8 +16,7 @@ export function Details({ letter }: { letter: Letter }) {
   const [editing, setEditing] = useState(false);
   const person = people.find((p) => p.id === letter.concerns);
   return (
-    <details className="panel letter-details">
-      <summary>{t.view.details}</summary>
+    <Fold icon="file" title={t.view.details}>
       {editing ? <Edit letter={letter} done={() => setEditing(false)} /> : (
         <>
           <dl className="facts">
@@ -28,7 +29,7 @@ export function Details({ letter }: { letter: Letter }) {
         </>
       )}
       <h3>{t.view.files}</h3>
-      <ul className="row">
+      <ul className="row links">
         {letter.files.map((f) => (
           <li key={f.position}><a href={fileUrl(letter.id, f.position)} download>{f.name || t.view.file(f.position)}</a></li>
         ))}
@@ -39,7 +40,27 @@ export function Details({ letter }: { letter: Letter }) {
           <ul className="plain-list small">{letter.history.map((c, i) => <li key={i}><Changed change={c} /></li>)}</ul>
         </>
       ) : null}
-    </details>
+      <Delete letter={letter} />
+    </Fold>
+  );
+}
+
+function Delete({ letter }: { letter: Letter }) {
+  const { t } = useWords();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const { run, busy } = useAction();
+  const [dialog, ask] = useConfirm();
+  return (
+    <div>
+      <button className="danger" disabled={busy} onClick={async () => {
+        if (!(await ask(t.view.deleteAsk, t.view.deleteText, t.view.deleteConfirm))) return;
+        await run(async () => { await api.remove(letter.id); await client.invalidateQueries({ queryKey: ["overview"] }); navigate("/letters", { replace: true }); });
+      }}>
+        {t.view.deleteConfirm}
+      </button>
+      {dialog}
+    </div>
   );
 }
 

@@ -83,3 +83,39 @@ export function stepText(job: Job, t: Messages): string {
   const found = Object.entries(t.read.steps).find(([k]) => job.step.startsWith(k));
   return found ? found[1] : t.read.working;
 }
+
+/** What a letter is about, in six groups. Each has one picture and one colour on every screen. */
+export type Family = "money" | "office" | "contract" | "visit" | "paper" | "plain" | "alert";
+
+const FAMILIES: Record<string, Family> = {
+  invoice: "money", payment_reminder: "money", payslip: "money",
+  tax_notice: "office", official_decision: "office", court_payment_order: "office", enforcement_order: "office",
+  contract: "contract", rent_increase: "contract", insurance_increase: "contract",
+  appointment: "visit", identity_document: "paper", certificate: "paper",
+};
+/** A suspicious letter looks like a warning, whatever it says it is. */
+export const family = (type: string | null | undefined, careful = false): Family => (careful ? "alert" : FAMILIES[type ?? ""] ?? "plain");
+
+/** Letters under the month they arrived in, the newest first. */
+export function byMonth(letters: Summary[]): [string, Summary[]][] {
+  const came = (d: Summary) => (d.arrival_date ?? d.added_at).slice(0, 10);
+  const months = new Map<string, Summary[]>();
+  for (const d of [...letters].sort((a, b) => came(b).localeCompare(came(a)) || b.number - a.number)) {
+    const month = came(d).slice(0, 7);
+    months.set(month, [...(months.get(month) ?? []), d]);
+  }
+  return [...months];
+}
+
+/** The next date of a letter that has not passed. */
+export function nextDate(letter: Summary, today = isoToday()): DateSummary | undefined {
+  return (letter.result?.deadlines ?? []).filter((x) => x.action !== "expire" && (dateOf(x) ?? "") >= today)
+    .sort((a, b) => dateOf(a)!.localeCompare(dateOf(b)!))[0];
+}
+
+const NUMBER = String.raw`\d(?:[\d.,]*\d)?`;
+const MONTH = "Jan(?:uary|uar)?|Feb(?:ruary|ruar)?|March|März|Apr(?:il)?|May|Mai|June|Juni|July|Juli|Aug(?:ust)?|Sept?(?:ember)?|O[ck]t(?:ober)?|Nov(?:ember)?|De[cz](?:ember)?"
+  + "|يناير|فبراير|مارس|أبريل|إبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر";
+const STANDS_OUT = new RegExp(String.raw`((?:€\s?${NUMBER})|(?:${NUMBER}\s?(?:€|EUR\b|Euro\b|يورو))|(?:\b\d{1,2}\.?\s(?:${MONTH})\s\d{4})|(?:\b\d{1,2}\.\d{1,2}\.\d{4}))`, "g");
+/** A text cut at its sums and dates, which stand at the odd places. Only for showing them stronger: nothing is read from this. */
+export const standsOut = (text: string): string[] => text.split(STANDS_OUT);

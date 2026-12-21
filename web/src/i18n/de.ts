@@ -6,8 +6,11 @@ const n = (count: number, one: string, other: string) => `${count} ${count === 1
 export const de: Messages = {
   skip: "Zum Inhalt springen",
   myLetters: "Meine Briefe",
-  settings: "Einstellungen",
-  nav: { letters: "Briefe", questions: "Fragen", settings: "Einstellungen" },
+  nav: { todo: "Zu tun", letters: "Briefe", add: "Hinzufügen", ask: "Fragen", settings: "Einstellungen" },
+  back: "Zurück",
+  close: "Schließen",
+  showPassword: "Zeigen",
+  hidePassword: "Verbergen",
   offline: "Helo ist nicht erreichbar. Läuft es noch auf dem Computer?",
   failed: "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
   loading: "Wird geladen",
@@ -16,7 +19,7 @@ export const de: Messages = {
 
   mark: {
     done: "Erledigt", beingRead: "Wird gelesen", notRead: "Noch nicht gelesen", couldNotRead: "Nicht lesbar", suspicious: "Verdächtig",
-    pleaseCheck: "Bitte prüfen", read: "Gelesen", confirmed: "Sie haben dieses Datum bestätigt", confirm: "Bitte Datum bestätigen",
+    pleaseCheck: "Bitte prüfen", read: "Gelesen", confirmed: "Sie haben dieses Datum bestätigt", confirm: "Datum nicht geprüft",
     suspiciousLetter: "Verdächtiger Brief",
   },
 
@@ -37,25 +40,28 @@ export const de: Messages = {
   unreadable: "Ein Brief, den Helo nicht lesen konnte",
 
   home: {
+    look: "Brief öffnen",
+    asksFor: (sender, amount) => `\u2068${sender}\u2069 verlangt ${amount}`,
     welcomeTitle: "Briefe verstehen",
-    add: "Brief hinzufügen",
     addFirst: "Ersten Brief hinzufügen",
     welcome: "Fotografieren Sie einen Brief oder ein Dokument. Helo sagt Ihnen, worum es geht, was Sie wissen müssen und welche Daten wichtig sind.",
     privacy: "Ihre Briefe werden auf Ihrem eigenen Computer gelesen und nirgendwohin geschickt. Helo erklärt. Es gibt keine Rechtsberatung.",
     modelMissing: "Helo kann gerade keine Briefe lesen, weil sein Lesemodell auf dem Computer, auf dem es läuft, nicht gefunden wurde.",
     modelMissingKept: "Bereits gelesene Briefe bleiben hier. Neue warten, bis das Modell wieder da ist.",
-    next: "Was als Nächstes kommt",
+    next: "Was zu tun ist",
     nothingFound: "Helo hat in diesen Briefen keine kommenden Daten gefunden. Das heißt nicht, dass nichts fällig ist.",
     later: (count) => `${n(count, "Datum", "Daten")} in mehr als vier Monaten`,
     past: (count) => `${n(count, "Datum", "Daten")} schon vorbei`,
     basedOn: (count) =>
       `Beruht auf ${count === 1 ? "dem 1 Brief" : `den ${count} Briefen`}, die Sie hinzugefügt und nicht als erledigt markiert haben. Andere Briefe kennt Helo nicht.`,
-    all: "Alle Briefe",
-    noDate: "Helo hat dazu kein Datum gefunden",
     everybody: "Alle",
     showFor: "Briefe zeigen für",
     for: (name) => `Für ${name}`,
-    example: "Diese Briefe sind erfundene Beispiele.",
+    after: "Danach",
+    moreDates: (count) => n(count, "weiteres Datum", "weitere Daten"),
+    undated: "Von Ihnen verlangt, ohne Datum",
+    reading: (count) => (count === 1 ? "Helo liest einen Brief" : `Helo liest ${count} Briefe`),
+    done: (count) => `Erledigt (${count})`,
   },
 
   date: {
@@ -69,7 +75,6 @@ export const de: Messages = {
 
   add: {
     title: "Brief hinzufügen",
-    pages: "1. Die Seiten",
     pagesHelp: "Legen Sie den Brief flach in gutes Licht, mit allen vier Ecken im Bild. Fügen Sie jede Seite hinzu, auch die Rückseite, wenn darauf etwas steht.",
     takePhoto: "Foto aufnehmen",
     nextPhoto: "Nächste Seite fotografieren",
@@ -79,7 +84,7 @@ export const de: Messages = {
     remove: (page) => `Seite ${page} entfernen`,
     removeShort: "Entfernen",
     page: (page) => `Seite ${page}`,
-    when: "2. Wann ist er angekommen?",
+    when: "Wann ist er angekommen?",
     whenHelp: "Manche Fristen beginnen an dem Tag, an dem ein Brief ankommt.",
     today: "Heute",
     yesterday: "Gestern",
@@ -90,7 +95,7 @@ export const de: Messages = {
     whenLabel: "Wann der Brief ankam",
     envelope: "Er kam in einem gelben Umschlag, auf dem ein Datum steht",
     envelopeDate: "Datum auf dem Umschlag",
-    language: "3. In welcher Sprache ist er geschrieben?",
+    language: "Geschrieben auf",
     languageLabel: "Sprache des Briefs",
     submit: "Diesen Brief erklären",
     adding: "Brief wird hinzugefügt",
@@ -100,7 +105,7 @@ export const de: Messages = {
     moveEarlier: (page) => `Seite ${page} nach vorn`,
     moveLater: (page) => `Seite ${page} nach hinten`,
     sending: (percent) => `Die Seiten werden gesendet: ${percent} %`,
-    who: "4. Für wen ist er?",
+    who: "Für",
     whoLabel: "Für wen der Brief ist",
     everybody: "Den ganzen Haushalt",
     replaceTitle: "Neues Foto aufnehmen",
@@ -132,13 +137,13 @@ export const de: Messages = {
   },
 
   view: {
+    byAI: "Diesen Text hat eine KI geschrieben. Er kann Fehler enthalten. Vergleichen Sie Wichtiges mit dem Brief.",
     from: "Von", issuedBy: "Ausgestellt von",
     example: "Das ist ein Beispiel. Der Brief ist erfunden.",
     youAreDone: "Sie sind mit diesem Brief fertig",
     done: "Ich bin mit diesem Brief fertig",
     notDone: "Doch nicht fertig",
     markedDone: "Als erledigt markiert.",
-    delete: "Löschen",
     deleteAsk: "Diesen Brief löschen?",
     deleteText: "Die Seiten und alles, was Helo dazu geschrieben hat, werden gelöscht. Das kann nicht rückgängig gemacht werden.",
     deleteConfirm: "Brief löschen",
@@ -173,7 +178,7 @@ export const de: Messages = {
     poorUnclear: (page) => `Das Foto von Seite ${page} ist schwer lesbar, deshalb ist Helo bei dem, was es gefunden hat, nicht sicher.`,
     poorHelp: "Ein neues Foto hilft: der Brief flach, in gutem Licht, mit allen vier Ecken im Bild.",
     newPhoto: "Neues Foto aufnehmen",
-    details: "Angaben",
+    details: "Angaben, Dateien und Löschen",
     change: "Angaben ändern",
     name: "Name des Briefs",
     nameHelp: "Freiwillig. Helo benennt ihn nach seiner Art.",
@@ -200,6 +205,7 @@ export const de: Messages = {
     lookAlike: (letters: string) => `Das sieht aus wie ${letters}: fast derselbe Text und dasselbe Datum. Wenn Sie denselben Brief zweimal hinzugefügt haben, können Sie einen davon löschen.`,
     noPages: "Die Seiten können nicht gezeigt werden.",
     pagesLater: "Die Seiten erscheinen hier, sobald Helo den Brief gelesen hat.",
+    morePoints: (count) => n(count, "weiterer Punkt", "weitere Punkte"),
   },
 
   deadline: {
@@ -227,8 +233,7 @@ export const de: Messages = {
   },
 
   detail: {
-    title: "Im Einzelnen",
-    more: "Mehr wissen?",
+    title: "Alles im Einzelnen",
     moreHelp: "Helo kann den ganzen Brief Punkt für Punkt durchgehen. Das dauert ein bis zwei Minuten pro Seite.",
     explain: "Alles im Einzelnen erklären",
     again: "Noch einmal schreiben",
@@ -311,7 +316,7 @@ export const de: Messages = {
 
   search: {
     label: "Ihre Briefe durchsuchen",
-    placeholder: "Ein Wort, ein Name oder eine Nummer",
+    placeholder: "Wort oder Name",
     button: "Suchen",
     title: "Suche",
     kind: "Art des Briefs",
@@ -324,11 +329,12 @@ export const de: Messages = {
     results: (count) => (count === 1 ? "1 Brief" : `${count} Briefe`),
     many: "Die neuesten 50 werden gezeigt. Ein weiteres Wort oder ein Datum grenzt die Suche ein.",
     page: (page) => `Seite ${page}`,
+    narrow: "Suche eingrenzen",
   },
 
   ask: {
     freeTitle: "Fragen zu Ihren Briefen",
-    freeHelp: "Fragen Sie in Ihren eigenen Worten. Helo antwortet nur aus Ihren Briefen, zeigt, woher jede Antwort stammt, und gibt keinen Rat.",
+    freeHelp: "Eine KI antwortet, nur aus Ihren Briefen, und zeigt, wo sie die Antwort gefunden hat. Sie kann sich irren und gibt keinen Rat.",
     placeholder: "Zum Beispiel: Was will das Finanzamt von mir?",
     send: "Fragen",
     thinking: "Helo sieht Ihre Briefe durch. Das dauert etwa eine Minute; Sie können die Seite solange verlassen.",
@@ -342,13 +348,10 @@ export const de: Messages = {
     noSender: (name: string) => `Helo hat keinen Brief von „${name}“. Es hat stattdessen alle Briefe durchgesehen.`,
     datesBeside: "Termine in diesen Briefen",
     dropped: (count: number) => (count === 1 ? "Helo hat einen Satz weggelassen, den es in Ihren Briefen nicht fand." : `Helo hat ${count} Sätze weggelassen, die es in Ihren Briefen nicht fand.`),
-    outside: (count: number) => (count === 1 ? "Ein weiteres Datum liegt außerhalb dieser Zeit. Alle Daten stehen unter Briefe." : `${count} weitere Daten liegen außerhalb dieser Zeit. Alle Daten stehen unter Briefe.`),
+    outside: (count: number) => (count === 1 ? "Ein weiteres Datum liegt außerhalb dieser Zeit. Alle Daten stehen unter „Zu tun“." : `${count} weitere Daten liegen außerhalb dieser Zeit. Alle Daten stehen unter „Zu tun“.`),
     dueNone: "Helo hat in seinen Briefen für diese Zeit kein Datum gefunden. Helo kennt nur die Briefe, die es bekommen hat.",
     lettersFrom: (name: string) => `Briefe von ${name}`,
     forget: "Löschen",
-    title: "Fragen zu Ihren Briefen",
-    link: "Fragen zu Ihren Briefen",
-    intro: "Helo beantwortet sie aus den Angaben, die es in Ihren Briefen geprüft hat. Helo kennt nur die Briefe, die es bekommen hat.",
     payTitle: "Wie viel verlangen die offenen Briefe?",
     period: "Wann",
     allOpen: "Alle offenen Briefe",
@@ -357,7 +360,6 @@ export const de: Messages = {
     total: (letters: number) => `Verlangt in ${letters === 1 ? "1 Brief" : `${letters} Briefen`}`,
     byDate: (day: string) => `Bis ${day}`,
     noDate: "Kein Datum gefunden",
-    confirm: "Bitte bestätigen Sie das Datum",
     notAdded: "Nicht in der Summe",
     why: {
       unsure: "Helo konnte diesen Betrag im Brief nicht bestätigen.",
@@ -370,7 +372,6 @@ export const de: Messages = {
     notAdvice: "Hier wird zusammengezählt, was die Briefe verlangen. Ob eine Forderung berechtigt ist, kann Helo nicht beurteilen.",
     sendersTitle: "Wer schreibt Ihnen?",
     letters: (count: number) => (count === 1 ? "1 Brief" : `${count} Briefe`),
-    open: (count: number) => `${count} offen`,
     noSenders: "Helo hat in Ihren Briefen noch keinen Absender gelesen.",
     sameName: "Briefe sind nach dem Namen des Absenders gruppiert, wie Helo ihn gelesen hat. Zwei Schreibweisen derselben Stelle können getrennt erscheinen.",
   },
@@ -444,7 +445,6 @@ export const de: Messages = {
     removeAsk: (name) => `${name} entfernen?`,
     removeText: "Die Briefe bleiben und gelten dann für den ganzen Haushalt.",
     letters: (count) => (count === 1 ? "1 Brief" : `${count} Briefe`),
-    household: "Haushalt",
-    person: "Sie sind",
+    who: (name, household) => `Sie sind ${name}, im Haushalt ${household}.`,
   },
 };

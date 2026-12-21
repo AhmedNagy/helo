@@ -5,10 +5,10 @@ import { api } from "../api";
 import { useWords } from "../i18n";
 import { usePeople } from "../queries";
 import type { Person } from "../types";
-import { Field, useAction, useConfirm } from "../ui";
+import { Field, Fold, useAction, useConfirm } from "../ui";
 
 export function People() {
-  const { t } = useWords();
+  const { t, list } = useWords();
   const people = usePeople().data ?? [];
   const client = useQueryClient();
   const { run, busy } = useAction();
@@ -24,15 +24,14 @@ export function People() {
   }
 
   return (
-    <section className="panel" aria-labelledby="people">
-      <h2 id="people">{t.setup.people}</h2>
+    <Fold id="people" icon="people" tone="paper" title={t.setup.people} value={people.length ? list(people.map((p) => p.name)) : null}>
       <p className="small muted">{t.setup.peopleHelp}</p>
       {people.length ? <ul className="devices">{people.map((p) => <Row key={p.id} person={p} refresh={refresh} />)}</ul> : null}
       <form className="row end-items" onSubmit={add}>
         <Field label={t.setup.personName} maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} />
-        <button disabled={busy || !name.trim()}>{t.setup.addPerson}</button>
+        <button disabled={busy}>{t.setup.addPerson}</button>
       </form>
-    </section>
+    </Fold>
   );
 }
 

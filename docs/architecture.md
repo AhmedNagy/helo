@@ -111,7 +111,7 @@ flowchart TB
 | Cache | `helo/app/cache.py` | Copies of originals and page pictures on disk, for the programs that need files. Made again from the database when missing ([D52](decisions.md)) |
 | Emails | `helo/app/mail.py` | An email saved as a file: its PDF and photo attachments become the letter ([D69](decisions.md)) |
 | Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
-| Interface | `web/` | React screens: sign-in, overview (filtered by person), adding a letter with the camera, one letter with its pages and details, settings with people, devices and password. Words in German, English and Arabic, right to left for Arabic. A web app manifest lets phones add it to the home screen; nothing is kept on the phone ([D63](decisions.md)) |
+| Interface | `web/` | React screens: sign-in, what to do next, all letters with search, adding a letter with the camera, one letter with its pages, questions, and settings. The first two can show one person's letters. Words in German, English and Arabic, right to left for Arabic. A web app manifest lets phones add it to the home screen; nothing is kept on the phone ([D63](decisions.md)) |
 | Signing in | `helo/app/auth.py`, `migrations/0002_login.sql` | Passwords, sessions, limits on wrong tries ([D60](decisions.md)) |
 | Certificates | `helo/app/tls.py`, `setup_page.py` | Helo's own certificate authority and the page phones install it from ([D59](decisions.md)) |
 | Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `user`, `status` |
@@ -140,7 +140,31 @@ The app asks every three seconds while a question waits. It shows the values fir
 
 ### The look of the app
 
-`web/src/styles.css` holds one design system for every screen, revised on 20 December 2026: spacing in steps of 4 px, three corner radii, two depths, and one look each for cards, notices, buttons, segmented choices, fields, fold-outs, badges and status marks. The header leads to the three places of the app, Letters, Questions and Settings, and marks where you are; a letter, adding one and search belong to Letters and have a way back. Everything mirrors for Arabic through start and end instead of left and right, chevrons included, and German legal terms inside Arabic text are isolated so they keep their order. Colours meet WCAG AA in light and dark (R27); a new colour pair needs the same check.
+`web/src/styles.css` holds one design system for every screen, drawn anew on 21 December 2026 ([D77](decisions.md)). The picture behind it is a letter in its envelope:
+
+- **The field on top** of every screen (`Band`) is the pale blue inside of an envelope. It says what the screen is about and holds its one task. Below it, white cards lie on a light table.
+- **The next thing is large.** The first screen says who asks for what and by when, with the top of that very letter looking out of its envelope (`Peek`), so that people recognise the paper in their hand. It names an amount only if code confirmed it, and never one from a suspicious letter. The next five dates follow in a list.
+- **The letter's own words stand beside the question.** Under "Is this date right?" a person sees the sentence the date comes from, on white paper under a marker pen. Tapping it shows the place in the letter (rule 6).
+- **Yellow is a marker pen and means one thing: this needs a person.** It marks that sentence, dates nobody has checked, and notices that need attention. It is never a surface. Each mark also has a sign and words, so colour is never the only one.
+- **The eye finds things by picture and colour before it reads.** Every kind of letter belongs to one of six groups, each with its own picture and colour on every screen (`family` in `logic.ts`, `Tile`): money, offices and courts, contracts, appointments, papers such as an ID card, and everything else. A suspicious letter looks like a warning, whatever it says it is. In the list of letters, grouped by month of arrival, the amount and the next date stand as chips; a date nobody has checked carries the yellow sign.
+- **Sums and dates stand out in Helo's own texts** (`standsOut`). This only makes them stronger to the eye. Nothing is read from it, and no character changes.
+- **Each person of the household has a colour**, the same on every screen, always with the name.
+- **What can wait is folded, and says what it holds**: "6 more dates", "2 dates already passed". On a letter, the first three points stand open, and everything asked or dangerous always does. Warnings are never folded.
+- **Navigation** stands at the bottom of a phone, in reach of the thumb, and on top of a wide screen: To do, Letters, Add, Ask, always with icon and word. "Back" leads to where the person came from.
+
+How the screens behave was checked on 21 December 2026 against the rules of [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), read as a reference and not installed. A change to the interface keeps these:
+
+- What Helo says about a letter is never cut off. Only passages found by searching are, because the letter shows them in full.
+- "Back" returns to the same place in the list. Photos already taken stay while the person looks at another screen, in that tab only, until they are sent or the person signs out.
+- What is wrong with a field is said right below it. Other errors stay until they are closed. Only confirmations go away by themselves.
+- Marking a letter as done can be undone at once. Deleting cannot, so it asks first.
+- A text or answer written by the model says that an AI wrote it and that it can be wrong.
+- Each screen has one main button. On a letter with an unchecked date, that is the answer about the date, not "I am done".
+- A password can be shown while typing. Loading shows the shape of what is coming, and only if it takes a moment. All movement stops for people who ask their device for less.
+
+Different from those rules on purpose: a wide screen has its navigation on top instead of at the side, because there are only four places, and the button that deletes the household stays off until its name is typed.
+
+The typeface is Readex Pro (SIL Open Font License), made for easy reading and with a matching Arabic. It comes from the package `@fontsource-variable/readex-pro` and is built into the app, so nothing is loaded from outside (rule 11). Text is 18 pixels by default, the smallest 14. Everything mirrors for Arabic through start and end instead of left and right, chevrons included; a name in another script keeps to the side the list reads from, and German legal terms inside Arabic text are isolated so they keep their order. Colours meet WCAG AA in light and dark (R27); a new colour pair needs the same check.
 
 ### How households are kept apart
 
@@ -254,7 +278,7 @@ flowchart TB
 
   subgraph mac["One Mac, works offline"]
     CLI["Command line<br/>helo-eval read, score"]
-    S["Workbench server<br/>/ the test workbench<br/>/letters My letters"]
+    S["Workbench server<br/>the test tool"]
     J["Job queue<br/>one letter at a time"]
     P["Reading pipeline<br/>helo/reading"]
     ST[("Store<br/>samples/ and .helo-work/<br/>private folder ~/Helo-private")]
@@ -353,7 +377,7 @@ The model only copies words, names lines or writes prose. Every date, amount, ti
 
 ### From upload to answer
 
-What happens when someone uses the simple page. The workbench works the same way.
+What happens in the workbench. [The family app](#the-family-app-today) has the same steps, with its queue in the database.
 
 ```mermaid
 sequenceDiagram
@@ -411,7 +435,7 @@ sequenceDiagram
 - **Real documents go to local models only.** `check_allowed` in `models.py` is the one place that decides. Local means this computer or a numbered address in the home network. Ollama's hosted models count as outside, although their address looks local.
 - **Unsloth models run without any network access.** Helo starts Unsloth's own Python in a macOS sandbox that blocks the network, and passes letters through a pipe. It needs neither Unsloth's server nor an API key. A test checks the block. A model that loads but has too little memory to answer is reported as such and unloaded.
 - **A letter's pages are prepared once, completely, by one task at a time** (`load_pages`). Opening a letter and reading it can start together. Before 17 December 2026 both wrote the same picture, and text recognition could see half of it: a line with an appointment went missing without any warning.
-- **Two interfaces, one server.** `/` is the test workbench. `/letters.html` is the simple page (`letters.js`, `letters.css`). It shows the newest result of Helo's usual model and reads with that one only. Its letters belong to the set `household`, which is never scored. Dates the user confirms or changes are stored beside Helo's reading, which stays as it was.
+- **The workbench is no place for everyday letters.** Until 21 December 2026 it also had a simple page, “My letters”. The family app replaced it ([D76](decisions.md)). Letters once added there are still in the private folder as the set `household`, are never scored, and move to the family app with `helo import-letters`.
 - **Files are opened in a separate process**, and their type is judged by content.
 - **The terminal shows progress, not contents.** `evaluation/console.py` prints the letter's number, the step, counts and times. It never prints a title, sender, amount or date, and for a fault only its kind and place in the code.
 - **Stopping is safe.** Ctrl+C ends a running model at once. An interrupted letter keeps its earlier result and is not recorded as failed.

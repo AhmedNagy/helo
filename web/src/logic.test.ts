@@ -3,7 +3,7 @@ import { ar } from "./i18n/ar";
 import { de } from "./i18n/de";
 import { en } from "./i18n/en";
 import { words } from "./i18n";
-import { addDays, plan, status } from "./logic";
+import { addDays, byMonth, family, nextDate, plan, standsOut, status } from "./logic";
 import type { DateSummary, Summary } from "./types";
 
 const due = (action: string, date: string | null, answer: string | null = null): DateSummary =>
@@ -57,6 +57,39 @@ describe("the overview", () => {
   it("counts days across a month end", () => {
     expect(addDays("2027-01-31", 1)).toBe("2027-02-01");
     expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
+  });
+});
+
+describe("the list of letters", () => {
+  it("stands under the month of arrival, the newest first", () => {
+    const came = (id: string, arrival_date: string | null) => letter(id, [], { arrival_date });
+    expect(byMonth([came("a", "2026-11-03"), came("b", null), came("c", "2026-12-20")]).map(([m, of]) => [m, of.map((d) => d.id)]))
+      .toEqual([["2026-12", ["c", "b"]], ["2026-11", ["a"]]]);  // b: added on 18 December, arrival not known
+  });
+
+  it("shows a suspicious letter as a warning, whatever it says it is", () => {
+    expect(family("invoice")).toBe("money");
+    expect(family("invoice", true)).toBe("alert");
+    expect(family("something new")).toBe("plain");
+  });
+
+  it("names the next date that has not passed, the person's own first", () => {
+    const d = letter("a", [due("pay", "2027-01-05"), due("reply", "2027-02-01"), due("object", "2027-03-01", "2027-01-20"), due("expire", "2027-01-11")]);
+    expect(nextDate(d, "2027-01-10")?.action).toBe("object");
+    expect(nextDate(letter("b", [due("pay", null)]), "2027-01-10")).toBeUndefined();
+  });
+
+  it("makes sums and dates stand out in every language, and changes no character", () => {
+    for (const [text, found] of [
+      ["Set at 2,312.40 EUR, of which €2,000.00. Pay by 14 January 2027.", ["2,312.40 EUR", "€2,000.00", "14 January 2027"]],
+      ["Zahlen Sie 312,40 € bis zum 14. Januar 2027.", ["312,40 €", "14. Januar 2027"]],
+      ["ادفع 312.40 يورو حتى 14 يناير 2027.", ["312.40 يورو", "14 يناير 2027"]],
+      ["Page 12 of 2026", []],
+    ] as [string, string[]][]) {
+      const parts = standsOut(text);
+      expect(parts.filter((_, i) => i % 2)).toEqual(found);
+      expect(parts.join("")).toBe(text);
+    }
   });
 });
 
