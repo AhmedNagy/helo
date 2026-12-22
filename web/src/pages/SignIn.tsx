@@ -32,10 +32,12 @@ export function SignIn() {
   return (
     <form className="page" onSubmit={submit}>
       <Band><h1>{t.signIn.title}</h1><p>{t.signIn.help}</p></Band>
+      <div className="panel sign-in">
       <Field label={t.signIn.name} autoComplete="username" autoCapitalize="none" spellCheck={false} required value={login} onChange={(e) => setLogin(e.target.value)} />
       <Field label={t.signIn.password} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       {error ? <Notice tone="bad"><p role="alert">{error}</p></Notice> : null}
       <div><button className="main big" disabled={busy}>{busy ? t.signIn.busy : t.signIn.submit}</button></div>
+      </div>
     </form>
   );
 }

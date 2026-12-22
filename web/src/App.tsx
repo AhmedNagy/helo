@@ -33,7 +33,8 @@ function Language() {
   const client = useQueryClient();
   useEffect(() => {
     // A session can end anywhere: signed out on another device, or unused for 90 days.
-    const ended = () => client.invalidateQueries({ queryKey: ["me"] });
+    // Asking who is signed in is refused then too. That refusal must not ask again, or it would never end.
+    const ended = () => { if (client.getQueryState(["me"])?.fetchStatus !== "fetching") client.invalidateQueries({ queryKey: ["me"] }); };
     window.addEventListener(SIGNED_OUT, ended);
     return () => window.removeEventListener(SIGNED_OUT, ended);
   }, [client]);

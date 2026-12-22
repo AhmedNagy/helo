@@ -7,11 +7,12 @@ import { api } from "../api";
 import { useWords } from "../i18n";
 import { useCalendars, usePeople } from "../queries";
 import type { Calendar } from "../types";
-import { Field, Fold, Mark, Notice, Segments, useAction, useConfirm, useToast } from "../ui";
+import { Field, Fold, Mark, Notice, Segments, useAction, useConfirm, useToast, Waiting } from "../ui";
 
 export function Reminders() {
   const { t, list } = useWords();
-  const calendars = useCalendars().data ?? [];
+  const { data, error, refetch } = useCalendars();
+  const calendars = data ?? [];
   const people = usePeople().data ?? [];
   const client = useQueryClient();
   const { run, busy } = useAction();
@@ -31,6 +32,7 @@ export function Reminders() {
     <Fold id="reminders" icon="bell" tone="money" title={t.reminders.title} value={calendars.length ? list(calendars.map((c) => c.name)) : null}>
       <p className="muted">{t.reminders.intro}</p>
       <p className="small muted">{t.reminders.privacy}</p>
+      {error && !data ? <Waiting error={error} again={refetch} /> : null}
       {calendars.length ? <ul className="devices">{calendars.map((c) => <Row key={c.id} calendar={c} />)}</ul> : null}
       {made ? <Made made={made} done={() => setMade(null)} /> : (
         <form className="block" onSubmit={make}>

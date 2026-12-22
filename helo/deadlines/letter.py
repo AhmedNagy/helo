@@ -13,7 +13,7 @@ from .calendar import why_not_working_day
 from .rules import RULES, Dates, Outcome, Rule, calculate
 
 # Missing one of these could cost money, a right or a service.
-CRITICAL_ACTIONS = {"object", "sue", "pay", "cancel", "agree", "reply", "appear"}
+CRITICAL_ACTIONS = {"object", "sue", "defend", "pay", "cancel", "agree", "reply", "appear"}
 
 RULE_FOR_TYPE = {
     "tax_notice": "tax_notice_objection",

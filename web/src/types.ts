@@ -244,6 +244,8 @@ export interface DueDate {
   action: string;
   date: string;
   confirmed: boolean;
+  /** Missing in answers from before 22 December 2026. */
+  certain?: boolean;
   careful: boolean;
 }
 

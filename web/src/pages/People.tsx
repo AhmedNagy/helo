@@ -5,11 +5,12 @@ import { api } from "../api";
 import { useWords } from "../i18n";
 import { usePeople } from "../queries";
 import type { Person } from "../types";
-import { Field, Fold, useAction, useConfirm } from "../ui";
+import { Field, Fold, useAction, useConfirm, Waiting } from "../ui";
 
 export function People() {
   const { t, list } = useWords();
-  const people = usePeople().data ?? [];
+  const { data, error, refetch } = usePeople();
+  const people = data ?? [];
   const client = useQueryClient();
   const { run, busy } = useAction();
   const [name, setName] = useState("");
@@ -26,6 +27,7 @@ export function People() {
   return (
     <Fold id="people" icon="people" tone="paper" title={t.setup.people} value={people.length ? list(people.map((p) => p.name)) : null}>
       <p className="small muted">{t.setup.peopleHelp}</p>
+      {error && !data ? <Waiting error={error} again={refetch} /> : null}
       {people.length ? <ul className="devices">{people.map((p) => <Row key={p.id} person={p} refresh={refresh} />)}</ul> : null}
       <form className="row end-items" onSubmit={add}>
         <Field label={t.setup.personName} maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} />

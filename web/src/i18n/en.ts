@@ -22,18 +22,21 @@ export const en = {
   hidePassword: "Hide",
   offline: "Helo cannot be reached. Is it still running on the computer?",
   failed: "That did not work. Please try again.",
+  tryAgain: "Try again",
+  mayBeOld: "What you see may be out of date.",
   loading: "Loading",
   keep: "Keep it as it is",
   languages: { de: "Deutsch", en: "English", ar: "العربية" },
 
   mark: {
     done: "Done", beingRead: "Being read", notRead: "Not read yet", couldNotRead: "Could not be read", suspicious: "Suspicious",
-    pleaseCheck: "Please check", read: "Read", confirmed: "You confirmed this date", confirm: "Date not checked",
+    pleaseCheck: "Please check", read: "Read", confirmed: "You confirmed this date", unconfirmed: "Not confirmed yet", unsure: "Helo is not sure about this date",
     suspiciousLetter: "Suspicious letter",
   },
 
   todo: {
-    pay: "Pay", object: "If you disagree: object", sue: "If you want to go to court", cancel: "If you want to cancel",
+    pay: "Pay", object: "If you disagree: object", sue: "If you want to go to court",
+    defend: "If you want to defend yourself: answer the court", cancel: "If you want to cancel",
     agree: "Say whether you agree", reply: "Answer or send something", appear: "Go to an appointment", expire: "Valid until, or ends",
     other: "Something is due",
   } as Record<string, string>,
@@ -49,6 +52,11 @@ export const en = {
   unreadable: "A letter Helo could not read",
 
   home: {
+    steps: [
+      ["Take a photo", "With your phone, or choose a PDF. Every page, also the back."],
+      ["Helo reads it", "On your own computer. It finds who wrote, sums and dates."],
+      ["You see what matters", "In your language, with the place in the letter it comes from."],
+    ],
     look: "Open the letter",
     asksFor: (sender: string, amount: string) => `\u2068${sender}\u2069 asks for ${amount}`,
     welcomeTitle: "Understand your letters",
@@ -62,7 +70,12 @@ export const en = {
     later: (count: number) => `${n(count, "date", "dates")} more than four months away`,
     past: (count: number) => `${n(count, "date", "dates")} already passed`,
     basedOn: (count: number) =>
-      `Based on ${count === 1 ? "the 1 letter" : `the ${count} letters`} you added and have not marked as done. Helo does not know about other letters.`,
+      `Based on ${count === 1 ? "the 1 letter" : `the ${count} letters`} Helo has read and you have not marked as done. Helo does not know about other letters.`,
+    notIn: (count: number) => (count === 1 ? "1 more letter is not included, because Helo has not read it." : `${count} more letters are not included, because Helo has not read them.`),
+    passed: "The date has passed",
+    passedHelp: "Open the letter to see whether something is still to do. If it is dealt with, mark it as done.",
+    lookYourself: "Look at these letters yourself",
+    lookHelp: "Helo does not know their dates, so they are missing from the lists on this page.",
     everybody: "Everybody",
     showFor: "Show letters for",
     for: (name: string) => `For ${name}`,
@@ -230,7 +243,8 @@ export const en = {
     youSet: (before: string | null) => (before ? `You set this date. Helo had read ${before}` : "You set this date"),
     undo: "Undo",
     fromSuspicious: "From a suspicious letter",
-    notSure: "Helo is not sure about this date",
+    passed: "This date has passed. If it is dealt with, mark the letter as done.",
+    passedRight: "This date has passed. That does not always mean it is too late. The sender, an advice centre or a lawyer can tell you.",
     how: "How Helo found this date",
     possible: (dates: string) => `Possible dates: ${dates}. Helo shows the earliest.`,
     unreviewed: "This uses a legal rule that no lawyer has reviewed yet. Compare it with the letter.",
@@ -342,6 +356,8 @@ export const en = {
   },
 
   ask: {
+    ideasLabel: "Questions to start with",
+    ideas: ["What do I have to pay this month?", "Which dates are coming up?", "Which letters did the tax office send?"],
     freeTitle: "Ask about your letters",
     freeHelp: "An AI answers, only from your letters, and shows where it found the answer. It can be wrong, and it does not give advice.",
     placeholder: "For example: What does the tax office want from me?",

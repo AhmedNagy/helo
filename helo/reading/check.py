@@ -218,6 +218,10 @@ _ACTION_WORDS = {
     "expire": r"gültig|ablauf|läuft|verf[aä]ll|befrist|\bende[nt]|\bvalid|expir|\bends?\b|صالح|صلاحية|ينتهي|انتهاء",
 }
 
+# Said to somebody who is being sued: "Wenn Sie sich gegen die Klage verteidigen wollen", "auf die Klage zu erwidern" (ZPO § 276).
+# Without this, "Klage" made it "If you want to go to court". Found on 22 December 2026 in an invented letter of a court.
+_DEFEND = re.compile(r"\bverteidig|klage\s?erwiderung|auf die klage\b[^.!?]{0,60}\berwider|\bdefend (?:yourself|the claim|against)|statement of defen[cs]e|الدفاع عن نفسك", re.I)
+
 _EASTERN = re.compile("[٠-٩۰-۹]")
 # "If we issue a Notice of Intent to Levy and you don't pay within 10 days of the date of the notice": a period of a
 # letter that may come later. Found on 19 December 2026 in a sample notice of the US tax office.
@@ -530,7 +534,9 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
                 return
             dates = ends
         low = passage.lower()
-        if re.search(_ACTION_WORDS["object"], low):
+        if _DEFEND.search(low) and re.search(r"klage|gericht|court|claim|محكمة|دعوى", low) and not re.search("widerspr|einspruch", low):
+            action = "defend"
+        elif re.search(_ACTION_WORDS["object"], low):
             action = "object"
         elif re.search(r"\bklage\b", low):
             action = "sue"

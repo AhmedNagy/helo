@@ -13,18 +13,21 @@ export const de: Messages = {
   hidePassword: "Verbergen",
   offline: "Helo ist nicht erreichbar. Läuft es noch auf dem Computer?",
   failed: "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
+  tryAgain: "Noch einmal versuchen",
+  mayBeOld: "Was Sie sehen, ist vielleicht nicht aktuell.",
   loading: "Wird geladen",
   keep: "Nichts ändern",
   languages: { de: "Deutsch", en: "English", ar: "العربية" },
 
   mark: {
     done: "Erledigt", beingRead: "Wird gelesen", notRead: "Noch nicht gelesen", couldNotRead: "Nicht lesbar", suspicious: "Verdächtig",
-    pleaseCheck: "Bitte prüfen", read: "Gelesen", confirmed: "Sie haben dieses Datum bestätigt", confirm: "Datum nicht geprüft",
+    pleaseCheck: "Bitte prüfen", read: "Gelesen", confirmed: "Sie haben dieses Datum bestätigt", unconfirmed: "Noch nicht bestätigt", unsure: "Helo ist bei diesem Datum nicht sicher",
     suspiciousLetter: "Verdächtiger Brief",
   },
 
   todo: {
     pay: "Zahlen", object: "Wenn Sie nicht einverstanden sind: Widerspruch oder Einspruch", sue: "Wenn Sie vor Gericht gehen wollen",
+    defend: "Wenn Sie sich verteidigen wollen: dem Gericht antworten",
     cancel: "Wenn Sie kündigen wollen", agree: "Sagen, ob Sie zustimmen", reply: "Antworten oder etwas schicken",
     appear: "Zu einem Termin gehen", expire: "Gültig bis oder endet", other: "Etwas ist fällig",
   },
@@ -40,6 +43,11 @@ export const de: Messages = {
   unreadable: "Ein Brief, den Helo nicht lesen konnte",
 
   home: {
+    steps: [
+      ["Foto machen", "Mit dem Handy, oder ein PDF auswählen. Jede Seite, auch die Rückseite."],
+      ["Helo liest den Brief", "Auf Ihrem eigenen Computer. Es findet Absender, Beträge und Daten."],
+      ["Sie sehen, was wichtig ist", "In Ihrer Sprache, mit der Stelle im Brief, an der es steht."],
+    ],
     look: "Brief öffnen",
     asksFor: (sender, amount) => `\u2068${sender}\u2069 verlangt ${amount}`,
     welcomeTitle: "Briefe verstehen",
@@ -53,7 +61,12 @@ export const de: Messages = {
     later: (count) => `${n(count, "Datum", "Daten")} in mehr als vier Monaten`,
     past: (count) => `${n(count, "Datum", "Daten")} schon vorbei`,
     basedOn: (count) =>
-      `Beruht auf ${count === 1 ? "dem 1 Brief" : `den ${count} Briefen`}, die Sie hinzugefügt und nicht als erledigt markiert haben. Andere Briefe kennt Helo nicht.`,
+      `Beruht auf ${count === 1 ? "dem 1 Brief, den" : `den ${count} Briefen, die`} Helo gelesen hat und die Sie nicht als erledigt markiert haben. Andere Briefe kennt Helo nicht.`,
+    notIn: (count) => (count === 1 ? "1 weiterer Brief fehlt hier, weil Helo ihn nicht gelesen hat." : `${count} weitere Briefe fehlen hier, weil Helo sie nicht gelesen hat.`),
+    passed: "Das Datum ist vorbei",
+    passedHelp: "Öffnen Sie den Brief und sehen Sie nach, ob noch etwas zu tun ist. Wenn er erledigt ist, markieren Sie ihn als erledigt.",
+    lookYourself: "Diese Briefe bitte selbst ansehen",
+    lookHelp: "Helo kennt ihre Daten nicht, deshalb fehlen sie in den Listen auf dieser Seite.",
     everybody: "Alle",
     showFor: "Briefe zeigen für",
     for: (name) => `Für ${name}`,
@@ -221,7 +234,8 @@ export const de: Messages = {
     youSet: (before) => (before ? `Sie haben dieses Datum eingetragen. Helo hatte ${before} gelesen` : "Sie haben dieses Datum eingetragen"),
     undo: "Rückgängig",
     fromSuspicious: "Aus einem verdächtigen Brief",
-    notSure: "Helo ist bei diesem Datum nicht sicher",
+    passed: "Dieses Datum ist vorbei. Wenn es erledigt ist, markieren Sie den Brief als erledigt.",
+    passedRight: "Dieses Datum ist vorbei. Das heißt nicht immer, dass es zu spät ist. Der Absender, eine Beratungsstelle oder ein Anwalt kann es Ihnen sagen.",
     how: "Wie Helo dieses Datum gefunden hat",
     possible: (dates) => `Mögliche Daten: ${dates}. Helo zeigt das früheste.`,
     unreviewed: "Hier wird eine Rechtsregel verwendet, die noch keine Anwältin und kein Anwalt geprüft hat. Vergleichen Sie sie mit dem Brief.",
@@ -333,6 +347,8 @@ export const de: Messages = {
   },
 
   ask: {
+    ideasLabel: "Fragen für den Anfang",
+    ideas: ["Was muss ich diesen Monat zahlen?", "Welche Termine stehen an?", "Welche Briefe hat das Finanzamt geschickt?"],
     freeTitle: "Fragen zu Ihren Briefen",
     freeHelp: "Eine KI antwortet, nur aus Ihren Briefen, und zeigt, wo sie die Antwort gefunden hat. Sie kann sich irren und gibt keinen Rat.",
     placeholder: "Zum Beispiel: Was will das Finanzamt von mir?",

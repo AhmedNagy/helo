@@ -9,7 +9,7 @@ import { api, ApiError, SIGNED_OUT } from "../api";
 import { LANGS, useWords, type Lang } from "../i18n";
 import { addDays, isoToday } from "../logic";
 import { useLetter, usePeople } from "../queries";
-import { Back, Band, Field, Fold, Icon, Loading, Notice, Segments, problem, useTitle, useToast } from "../ui";
+import { Back, Band, Field, Fold, Icon, Notice, Segments, problem, useTitle, useToast, Waiting } from "../ui";
 
 type When = "today" | "yesterday" | "other" | "unknown";
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff,.eml,image/*,application/pdf,message/rfc822";
@@ -21,9 +21,9 @@ window.addEventListener(SIGNED_OUT, () => { draft = []; });
 export function AddLetter() {
   const [params] = useSearchParams();
   const replaces = params.get("replaces");
-  const earlier = useLetter(replaces ?? "", Boolean(replaces)).data;
+  const { data: earlier, error, refetch } = useLetter(replaces ?? "", Boolean(replaces));
   // A new photo of the same letter: its answers so far, which the person can still change.
-  return replaces && !earlier ? <Loading /> : <Form key={earlier?.id ?? "new"} earlier={earlier} />;
+  return replaces && !earlier ? <Waiting error={error} again={refetch} /> : <Form key={earlier?.id ?? "new"} earlier={earlier} />;
 }
 
 function Form({ earlier }: { earlier?: { id: string; language: Lang; arrival_date: string | null; served_date: string | null; concerns: string | null } }) {

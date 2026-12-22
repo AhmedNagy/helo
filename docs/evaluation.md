@@ -155,6 +155,7 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-19 | Qwen4 35B A3B 4-bit (Unsloth), version 15, **invented samples** | 20 | same as version 14 | 0 | same | same |
 | 2026-12-21 | Qwen4 35B "Compact-v3" in Strata 0.2.37, version 15, **invented samples**, as a trial | 20 | 15 of 15 | 0 | 58 of 60 | 3 of 20 |
 | 2026-12-22 | Qwen4 35B UD-IQ4_XS in Strata 0.2.37, version 15, **invented samples**, the usual model from now on | 20 | 15 of 15 | 0 | 60 of 60 | 2 of 20 |
+| 2026-12-22 | Same, version 16 (being sued, and rights that are no requests) | 20 | 15 of 15 | 0 | 60 of 60 | 2 of 20 |
 
 The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 

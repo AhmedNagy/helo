@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { LANGS, useWords, type Lang } from "../i18n";
 import { useMe } from "../queries";
-import { Band, Fold, Loading, Segments, useAction, useTitle, useToast } from "../ui";
+import { Band, Fold, Segments, useAction, useTitle, useToast, Waiting } from "../ui";
 import { Account, SignOut } from "./Account";
 import { People } from "./People";
 import { ReadAgain } from "./ReadAgain";
@@ -12,12 +12,12 @@ import { YourData } from "./YourData";
 
 export function Settings() {
   const { t, list } = useWords();
-  const me = useMe().data;
+  const { data: me, error, refetch } = useMe();
   const client = useQueryClient();
   const toast = useToast();
   const { run, busy } = useAction();
   useTitle(t.setup.title);
-  if (!me) return <Loading />;
+  if (!me) return <Waiting error={error} again={refetch} />;
   const save = (change: { language?: Lang; explain_in?: Lang[] }) =>
     run(async () => {
       await api.setMe(change);

@@ -183,6 +183,17 @@ describe("the family app", () => {
     expect(await screen.findByRole("heading", { name: "Understand your letters" })).toBeInTheDocument();
   });
 
+  it("asks to sign in when a session ends while the app is open, without asking the server on and on", async () => {
+    show("/");
+    await screen.findByRole("heading", { name: "Understand your letters" });
+    signedIn = false;
+    sent.length = 0;
+    window.dispatchEvent(new Event("helo:signed-out"));
+    expect(await screen.findByRole("heading", { name: "Sign in to Helo" })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sent.filter((r) => r.url === "/api/me").length).toBeLessThanOrEqual(2);
+  });
+
   it("sends the pages in the order the person put them (R2)", async () => {
     const user = userEvent.setup();
     show("/add");
@@ -209,12 +220,12 @@ describe("the family app", () => {
     expect(screen.getByText("For everybody")).toBeInTheDocument();
   });
 
-  it("starts with what to do next, says which dates nobody checked, and leaves the letters to their own page (R32, R13)", async () => {
+  it("starts with what to do next, says which dates nobody confirmed, and leaves the letters to their own page (R32, R13)", async () => {
     const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return isoToday(d); };
     const due = (id: string, sender: string, days: number, answer = false, warnings = 0): Summary => ({
       id, number: 1, title: "", language: "de", arrival_date: null, served_date: null, added_at: "2026-12-18", done: false, concerns: null,
       result: { type: "invoice", error: null, old: false, reader: "m", sender, warnings, headline: `Headline of ${sender}`, asks: null,
-        deadlines: [{ key: `pay:${day(days)}`, action: "pay", date: day(days), certain: true, critical: true, answer: answer ? day(days) : null }] } });
+        deadlines: [{ key: `pay:${day(days)}`, action: "pay", date: day(days), certain: id !== "l20", critical: true, answer: answer ? day(days) : null }] } });
     overview.documents = [due("a", "Stadtwerke", 3), due("b", "Finanzamt", 5, true), due("c", "Gebührenstelle", 6, false, 1),
       ...[20, 21, 22, 23, 24, 25, 26].map((n) => due(`l${n}`, `Sender ${n}`, n))];
     show("/");
@@ -222,17 +233,66 @@ describe("the family app", () => {
     expect(first).toHaveTextContent("What to do next: Pay");  // no amount from this letter that code could confirm
     const top = first.parentElement!;
     expect(top).toHaveTextContent("Stadtwerke");
-    expect(top).toHaveTextContent("Date not checked");
+    expect(top).toHaveTextContent("Not confirmed yet");
+    expect(top).not.toHaveTextContent("not sure");  // the yellow sign is only for dates Helo doubts itself
     expect(top).toHaveTextContent(new RegExp(`By .*${day(3).slice(0, 4)}`));
     const rows = within(screen.getByRole("heading", { name: "After that" }).parentElement!).getAllByRole("link");
     expect(rows).toHaveLength(5);
     expect(rows[0]).toHaveTextContent("Finanzamt");
-    expect(rows[0]).not.toHaveTextContent("Date not checked");
+    expect(rows[0]).not.toHaveTextContent("Not confirmed yet");
     expect(rows[1]).toHaveTextContent("Suspicious letter");
+    expect(rows[1]).not.toHaveTextContent("Pay");
+    expect(rows[2]).toHaveTextContent("Helo is not sure about this date");
     expect(screen.getByText("4 more dates")).toBeInTheDocument();  // what is folded is counted, never left out silently
-    expect(screen.getByText(/Based on the 10 letters you added/)).toBeInTheDocument();
-    expect(screen.queryByText("Headline of Stadtwerke")).toBeNull();
+    expect(screen.getByText(/Based on the 10 letters Helo has read/)).toBeInTheDocument();
+    expect(top).toHaveTextContent("Headline of Stadtwerke");  // only the first letter says more, the others are one line
+    expect(screen.queryByText("Headline of Finanzamt")).toBeNull();
     expect(screen.getByRole("link", { name: "Letters" })).toHaveAttribute("href", "/letters");
+  });
+
+  it("explains itself in three steps before there is a letter", async () => {
+    overview.documents = [];
+    show("/");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Understand your letters");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Take a photo", "Helo reads it", "You see what matters"]);
+    expect(document.body.textContent).toMatch(/not sent anywhere/);
+  });
+
+  it("puts a suggested question into the field, and sends nothing by itself", async () => {
+    show("/ask");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Which dates are coming up?" }));
+    expect(screen.getByRole("textbox")).toHaveValue("Which dates are coming up?");
+    expect(screen.queryByRole("button", { name: "Which dates are coming up?" })).toBeNull();
+  });
+
+  it("shows passed dates, and letters it could not read, instead of leaving them out", async () => {
+    const letter = (id: string, more: Partial<NonNullable<Summary["result"]>> | null): Summary => ({
+      id, number: 1, title: "", language: "de", arrival_date: "2026-12-10", served_date: null, added_at: "2026-12-18", done: false, concerns: null,
+      result: more && { type: "invoice", error: null, old: false, reader: "m", sender: null, warnings: 0, headline: null, asks: null, deadlines: [], ...more } });
+    const passed = addDays(isoToday(), -4);
+    overview.documents = [letter("a", null), letter("b", { error: "No text could be read." }),
+      letter("c", { type: "court_payment_order", sender: "Amtsgericht", deadlines: [{ key: `object:${passed}`, action: "object", date: passed, certain: true, critical: true, answer: null }] })];
+    show("/");
+    const late = (await screen.findByRole("heading", { name: "The date has passed" })).parentElement!;
+    expect(within(late).getByRole("link")).toHaveTextContent("Amtsgericht");
+    const look = screen.getByRole("heading", { name: "Look at these letters yourself" }).parentElement!;
+    expect(within(look).getAllByRole("link").map((x) => x.getAttribute("href"))).toEqual(["/letters/a", "/letters/b"]);
+    expect(look).toHaveTextContent("Not read yet");
+    expect(look).toHaveTextContent("Could not be read");
+    expect(screen.getByText(/Based on the 1 letter Helo has read .* 2 more letters are not included/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/nothing is due/i);
+  });
+
+  it.each(["/", "/letters", "/letters/l1"])("says when %s cannot be loaded, and tries again", async (path) => {
+    const real = fetch;
+    let down = true;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => (down && url.startsWith("/api/documents") ? Promise.reject(new TypeError("offline")) : real(url, init))));
+    show(path);
+    expect(await screen.findByText(/Helo cannot be reached/, {}, { timeout: 4000 })).toBeInTheDocument();
+    down = false;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/Helo cannot be reached/)).toBeNull());
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
   it("says what a letter asks for with the amount code confirmed, and never names a sum from a suspicious letter", async () => {
@@ -377,7 +437,7 @@ describe("the family app", () => {
     expect(await screen.findByText("€462.40")).toBeInTheDocument();
     expect(screen.getByText("Not added to the total")).toBeInTheDocument();
     expect(screen.getByText("This letter shows signs of a scam.")).toBeInTheDocument();
-    expect(screen.getAllByText("Date not checked").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Helo is not sure about this date").length).toBeGreaterThan(0);
     expect(screen.getByText("Bitte zahlen Sie 312,40 €")).toBeInTheDocument();  // rule 6: where the amount was read
     expect(document.body.textContent).not.toMatch(/nothing (is )?(due|to pay)|you (should|must) pay/i);
     await user.click(screen.getByRole("button", { name: "Next month" }));

@@ -191,7 +191,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 ### Calendar reminders
 
 - **Each calendar app fetches a secret address**, `/calendar/<token>.ics`, because it cannot sign in ([D65](decisions.md)). The address is made in the settings and shown once; the database keeps only its SHA-256 (`0004_calendars.sql`). `calendar_of()` is the fifth function that looks across households: it returns the calendar, its household and person, and records the fetch.
-- **The file** (`helo/app/calendar.py`) follows RFC 5545: one all-day event per dated deadline of a letter not marked done, with the confirmed date where there is one. Past dates stay 30 days. The event names neither sender nor amount ([D64](decisions.md)).
+- **The file** (`helo/app/calendar.py`) follows RFC 5545: one all-day event per dated deadline of a letter not marked done, with the confirmed date where there is one. An unconfirmed date is marked tentative and says so in its description; only a date Helo doubts asks for confirmation in its title ([D79](decisions.md)). Past dates stay 30 days. The event names neither sender nor amount ([D64](decisions.md)).
 - **Alarms** (R15): a week before and the day before at 9:00. Appointments the day before and on the day, end dates a month and a week before.
 - **When a calendar stops fetching** (R17), for example because the phone was away from home, the overview says so after two days.
 - Calendar apps fetch about every hour while they can reach Helo, which is in the home Wi-Fi only (D50). Away from home, the dates already fetched stay in the calendar and their alarms still ring.

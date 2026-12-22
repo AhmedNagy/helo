@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 
 from helo.reading.check import Document, check
-from helo.reading.explain import deadline_sentences, problems
-from helo.reading.extract import EXPLAIN_INSTRUCTIONS
+from helo.reading.explain import ONLY_ALLOWED, deadline_sentences, problems
+from helo.reading.extract import ACTIONS, EXPLAIN_INSTRUCTIONS, SCHEMA, only_allows
 from helo.reading.models import AppleReader, NotAllowed, ServerReader, check_allowed, is_local, _runs_elsewhere
 from helo.reading.pages import Page, file_kind, language_of
 
@@ -625,3 +625,59 @@ def test_a_reminder_that_is_no_german_decision_stays_a_reminder():
     out = run(english([]) | {"type": "tax_notice"}, text, arrived=date(2019, 2, 1))
     assert out["type"] == "payment_reminder"  # not tax_notice, whose German objection rule must not apply
     assert not any(d["rule"] for d in out["deadlines"])
+
+
+COURT = """Amtsgericht Musterstadt
+Musterstadt, 07.01.2027
+Herrn Karim Beispiel
+in der Anlage wird Ihnen die Klageschrift vom 21.12.2026 zugestellt.
+Wenn Sie sich gegen die Klage verteidigen wollen, müssen Sie dies binnen einer Notfrist von zwei Wochen nach Zustellung dieses Schreibens dem Gericht schriftlich anzeigen.
+Innerhalb von zwei weiteren Wochen ist auf die Klage zu erwidern."""
+
+
+def test_a_person_who_is_sued_is_not_told_to_go_to_court():
+    """Found on 22 December 2026: "Klage" in the passage made it "If you want to go to court"."""
+    lines = COURT.split("\n")
+    out = run({"type": "other", "sender": "Amtsgericht Musterstadt", "recipient": "Karim Beispiel", "printed_date": "07.01.2027", "amounts": [], "request": "",
+               "deadlines": [{"action": "sue", "when": "zwei Wochen", "source_text": lines[4]}, {"action": "reply", "when": "zwei weiteren Wochen", "source_text": lines[5]}]},
+              COURT, date(2027, 1, 9), date(2027, 1, 11))
+    assert {d["action"] for d in out["deadlines"]} == {"defend"} and all(d["critical"] for d in out["deadlines"])
+    assert out["deadlines"][0]["date"] == "2027-01-25"  # two weeks after the service on 11 January
+    assert "answer the court" in deadline_sentences(out["deadlines"], "en")[0]
+
+
+def test_going_to_court_against_a_decision_stays_what_it_is():
+    text = TAX.replace("der Einspruch gegeben", "die Klage gegeben").replace("Bescheid für 2025 über Einkommensteuer", "Widerspruchsbescheid")
+    out = run({"type": "official_decision", "deadlines": [{"action": "sue", "when": "einen Monat", "source_text": "Gegen diesen Bescheid ist die Klage gegeben. Die Frist beträgt einen Monat."}]}, text)
+    assert "sue" in {d["action"] for d in out["deadlines"]} and "defend" not in {d["action"] for d in out["deadlines"]}
+
+
+def test_an_objection_that_mentions_defending_stays_an_objection():
+    text = COURT.replace(COURT.split("\n")[4], "Wenn Sie sich verteidigen wollen, können Sie binnen zwei Wochen nach Zustellung beim Gericht Einspruch einlegen.")
+    out = run({"type": "other", "amounts": [], "request": "", "deadlines": [{"action": "object", "when": "zwei Wochen", "source_text": text.split("\n")[4]}]}, text, date(2027, 1, 9), date(2027, 1, 11))
+    assert out["deadlines"][0]["action"] == "object"
+
+
+def test_the_model_is_not_asked_who_sues():
+    offered = SCHEMA["properties"]["deadlines"]["items"]["properties"]["action"]["enum"]
+    assert "defend" in ACTIONS and "defend" not in offered
+
+
+@pytest.mark.parametrize("language, wrong, right", [
+    ("en", "The letter asks the reader to cancel the contract if he does not agree.", "The letter asks you to pay 34.99 €. You can cancel within three months."),
+    ("en", "It also asks you to object in writing.", "The court asks you to either pay the amounts or to file an objection."),
+    ("de", "Der Brief bittet Sie, den Vertrag innerhalb von drei Monaten zu kündigen.", "Der Brief bittet Sie, zu zahlen. Sie können kündigen."),
+    ("ar", "تطلب الرسالة منك إلغاء العقد.", "تطلب الرسالة منك الدفع. يمكنك إلغاء العقد."),
+])
+def test_a_right_is_not_reported_as_a_request(language, wrong, right):
+    letter = "Der neue Preis ist 34,99 €. Sie können den Vertrag innerhalb von drei Monaten ohne Kosten kündigen."
+    assert ONLY_ALLOWED in problems({"summary": "x", "request": wrong}, letter, language)
+    assert ONLY_ALLOWED not in problems({"summary": "x", "request": right}, letter, language)
+    assert ONLY_ALLOWED not in problems({"summary": "x", "request": wrong}, "Bitte kündigen Sie den alten Vertrag.", language)
+
+
+def test_a_sentence_that_only_allows_something_backs_no_request():
+    assert only_allows("Sie können den Vertrag innerhalb von drei Monaten ohne Kosten kündigen.")
+    assert only_allows("You may cancel at any time.")
+    assert not only_allows("Bitte teilen Sie uns mit, ob Sie kommen können.")
+    assert not only_allows("Sie können den Betrag bis zum 3. Mai überweisen.")  # in doubt it counts as asked

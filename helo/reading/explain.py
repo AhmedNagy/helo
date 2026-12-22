@@ -24,6 +24,7 @@ _DAYS = {
 _LAST_DAY = {
     "object": ("Letzter Tag für einen Widerspruch oder Einspruch", "Last day to object (Widerspruch, Einspruch)", "آخر يوم لتقديم اعتراض (Widerspruch, Einspruch)"),
     "sue": ("Letzter Tag für eine Klage", "Last day to go to court (Klage)", "آخر يوم لرفع دعوى أمام المحكمة (Klage)"),
+    "defend": ("Letzter Tag, um dem Gericht zur Klage zu antworten", "Last day to answer the court about the claim (Verteidigung gegen die Klage)", "آخر يوم للرد على المحكمة بشأن الدعوى (Verteidigung gegen die Klage)"),
     "pay": ("Laut Brief zu zahlen bis", "The letter asks for payment by", "تطلب الرسالة الدفع حتى"),
     "cancel": ("Letzter Tag für eine Kündigung", "Last day to cancel (Kündigung)", "آخر يوم للإلغاء (Kündigung)"),
     "agree": ("Letzter Tag, um zuzustimmen oder nicht", "Last day to agree or not (Zustimmung)", "آخر يوم للموافقة أو عدمها (Zustimmung)"),
@@ -42,6 +43,9 @@ NO_REQUEST = ("Helo hat keine klare Aufforderung in diesem Brief gefunden. Bitte
               "لم يجد Helo طلباً واضحاً في هذه الرسالة. يرجى التحقق بنفسك.")
 # Models like to end with a request, such as "to sign the contract", although the document has none.
 UNBACKED = "Helo found no sentence in the document that asks for this."
+# "You can cancel within three months" became "The letter asks you to cancel": a decision that is the reader's own (rule 10).
+# Found on 22 December 2026 in an invented letter about a new price.
+ONLY_ALLOWED = "It says that the letter asks for this, but the letter only allows it."
 _UNREVIEWED = ("Nach einer Regel berechnet, die noch nicht anwaltlich geprüft ist.",
                "Calculated with a rule that no lawyer has reviewed yet.",
                "حُسب وفق قاعدة لم يراجعها محامٍ بعد.")
@@ -106,6 +110,21 @@ _ASKS_SOMETHING = {
 _MONEY = re.compile(r"[\d٠-٩][\d٠-٩.,٫٬]*\s?(?:€|euro?\b|eur\b|يورو)|(?:€|£|\$)\s?\d[\d.,]*", re.I)
 
 
+_ASKS_FOR_A_RIGHT = {
+    "en": re.compile(r"\b(?:ask|request|want|requir|tell|invit)\w*(?:\s+[\w’'-]+){0,4}?\s+to\s+(?:cancel|terminate|object|appeal|sue|withdraw from|go to court)\b", re.I),
+    "de": re.compile(r"\b(?:bittet|fordert|verlangt)\b(?:(?!\soder\s)[^.!?]){0,80}?(?:\bzu (?:kündigen|widersprechen|widerrufen|klagen)\b|\b(?:widerspruch|einspruch|klage) (?:einzulegen|zu erheben))", re.I),
+    "ar": re.compile(r"تطلب(?:\s+[^\s.]+){0,4}?\s+(?:بإلغاء|إلغاء|فسخ|إنهاء|الاعتراض|تقديم اعتراض|رفع دعوى)"),
+}
+# "Bitte kündigen Sie den Dauerauftrag" does ask for it.
+_REALLY_ASKS = re.compile(r"\bbitte\s+(?:(?!können|kann)\w+\s+){0,8}?(?:kündig|widerruf|widerspr)|(?:kündigen|widerrufen) sie bitte"
+                          r"|\bplease\s+(?:(?!can|may)\w+\s+){0,4}?(?:cancel|terminate|withdraw)|يرجى\s+(?:\S+\s+){0,3}?إلغاء", re.I)
+
+
+def asks_for_a_right(text: str, letter: str, language: str) -> bool:
+    """Whether a text says that the letter asks the reader to cancel, object or sue, which letters allow but hardly ever ask."""
+    return bool(_ASKS_FOR_A_RIGHT[language].search(text)) and not _REALLY_ASKS.search(letter)
+
+
 def request_or_gap(request: str, language: str) -> str:
     """Without the sentences that say that nothing is asked. A model must not conclude that, because a family would rely on it."""
     kept = [s for s in re.split(r"(?<=[.!?؟])(?<!\d\.)\s+", request.strip()) if s and not _ASKS_NOTHING.search(s)]
@@ -127,6 +146,8 @@ def problems(answer: dict, letter: str, language: str, facts: list[dict] = ()) -
         found.append("It names a date that is not in the letter.")
     if {(p.number, p.unit) for p in find_periods(text)} - {(p.number, p.unit) for p in find_periods(letter)}:
         found.append("It names a period that is not in the letter.")
+    if asks_for_a_right(text, letter, language):
+        found.append(ONLY_ALLOWED)
     if _ADVICE.search(text):
         found.append("It may contain advice. Helo explains, it does not advise.")
     if _NOTHING_DUE.search(text):

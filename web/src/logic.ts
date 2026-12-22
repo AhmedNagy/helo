@@ -25,25 +25,38 @@ export interface Plan {
   unclear: Task[];
   next: Task[];
   later: Task[];
+  /** Passed not long ago, and the letter is not marked as done. The dates that cost a right stand first. */
+  overdue: Task[];
   past: Task[];
   asked: Summary[];
+  /** Letters whose dates Helo does not know: not read, not readable, or suspicious without a date. Never left out silently. */
+  look: Summary[];
 }
 
+const RECENT = 60; // days
+const RIGHTS = ["object", "sue", "defend"];
+
 /** R36: a card valid for years must not bury next month's bill. R37: a request without a date still counts. */
-export function plan(letters: Summary[], today = isoToday()): Plan {
+export function plan(letters: Summary[], today = isoToday(), working: ReadonlySet<string> = new Set()): Plan {
   const open = letters.filter((d) => !d.done);
   const dates: Task[] = open.flatMap((d) =>
     d.result && !d.result.error ? d.result.deadlines.map((x) => ({ letter: d, deadline: x, date: dateOf(x) })) : [],
   );
   const limit = addDays(today, 120);
+  const past = dates.filter((t) => t.date && t.date < today).sort((a, b) => b.date!.localeCompare(a.date!));
+  const since = addDays(today, -RECENT);
+  const recent = (t: Task) => t.date! >= since && t.deadline.action !== "appear";
+  const right = (t: Task) => Number(RIGHTS.includes(t.deadline.action));
   const soon = dates.filter((t) => t.date && t.date >= today).sort((a, b) => a.date!.localeCompare(b.date!));
   return {
     open,
     unclear: dates.filter((t) => !t.date),
     next: soon.filter((t) => t.date! <= limit),
     later: soon.filter((t) => t.date! > limit),
-    past: dates.filter((t) => t.date && t.date < today).sort((a, b) => b.date!.localeCompare(a.date!)),
+    overdue: past.filter(recent).sort((a, b) => right(b) - right(a)),
+    past: past.filter((t) => !recent(t)),
     asked: open.filter((d) => d.result && !d.result.error && d.result.asks && !d.result.warnings && !d.result.deadlines.some((x) => x.action !== "expire")),
+    look: open.filter((d) => (!d.result || d.result.error ? !working.has(d.id) : d.result.warnings > 0 && !d.result.deadlines.length)),
   };
 }
 
@@ -116,6 +129,6 @@ export function nextDate(letter: Summary, today = isoToday()): DateSummary | und
 const NUMBER = String.raw`\d(?:[\d.,]*\d)?`;
 const MONTH = "Jan(?:uary|uar)?|Feb(?:ruary|ruar)?|March|März|Apr(?:il)?|May|Mai|June|Juni|July|Juli|Aug(?:ust)?|Sept?(?:ember)?|O[ck]t(?:ober)?|Nov(?:ember)?|De[cz](?:ember)?"
   + "|يناير|فبراير|مارس|أبريل|إبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر";
-const STANDS_OUT = new RegExp(String.raw`((?:€\s?${NUMBER})|(?:${NUMBER}\s?(?:€|EUR\b|Euro\b|يورو))|(?:\b\d{1,2}\.?\s(?:${MONTH})\s\d{4})|(?:\b\d{1,2}\.\d{1,2}\.\d{4}))`, "g");
+const STANDS_OUT = new RegExp(String.raw`((?:€\s?${NUMBER})|(?:${NUMBER}\s?(?:€|EUR\b|[Ee]uros?\b|يورو))|(?:\b\d{1,2}\.?\s(?:${MONTH})\s\d{4})|(?:\b\d{1,2}\.\d{1,2}\.\d{4}))`, "g");
 /** A text cut at its sums and dates, which stand at the odd places. Only for showing them stronger: nothing is read from this. */
 export const standsOut = (text: string): string[] => text.split(STANDS_OUT);

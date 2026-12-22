@@ -1,33 +1,33 @@
-// One letter: what to do and by when first, then what else matters, each with the place in the letter it comes from (R8).
+// One letter: what it is about and its sums, the dates to confirm, then what else matters, each with the place in the letter it comes from (R8).
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api";
 import { direction, useWords, type Lang } from "../i18n";
-import { family, name, stepText, when, type Family } from "../logic";
+import { family, isoToday, name, stepText, when, type Family } from "../logic";
 import { useLetter, useMe } from "../queries";
 import type { Deadline, Explanation, Fact, Job, Letter, Place, Reading } from "../types";
-import { Back, Band, Field, Fold, Icon, Loading, Mark, Notice, Peek, Spinner, Text, Tile, problem, useAction, useTitle, useToast, type IconName } from "../ui";
+import { Back, Band, Field, Fold, Icon, Leaf, Left, Mark, Notice, Old, Peek, Spinner, Text, Tile, useAction, useTitle, useToast, Waiting, type IconName } from "../ui";
 import { Details } from "./Details";
 import { isWide, Viewer, type Point } from "./Viewer";
 
 export function LetterPage() {
   const { id = "" } = useParams();
   const { t } = useWords();
-  const { data: letter, error } = useLetter(id);
+  const { data: letter, error, refetch } = useLetter(id);
   const [spot, setSpot] = useState<Point | null>(null);
   const [open, setOpen] = useState(false);  // the pages in a window of their own, on a phone
   const r = letter?.reading;
   useTitle(letter ? name(letter, t, r && !r.error ? r.type : null) : null);
-  if (error) {
+  if (error && (!letter || (error instanceof ApiError && error.status === 404))) {
     return (
       <>
         <Back to="/letters" />
-        <Notice tone="bad"><p>{error instanceof ApiError && error.status === 404 ? error.message : problem(error, t)}</p></Notice>
+        {error instanceof ApiError && error.status === 404 ? <Notice tone="bad"><p>{error.message}</p></Notice> : <Waiting error={error} again={refetch} />}
       </>
     );
   }
-  if (!letter) return <Loading />;
+  if (!letter) return <Waiting error={null} again={refetch} />;
   const point = (place: Place) => {
     if (!place.page) return;
     setSpot({ ...place, at: Date.now() });
@@ -39,6 +39,7 @@ export function LetterPage() {
   const title = reading && (!r || r.error || r.old) ? t.read.title : !r ? t.read.notReadTitle : r.error ? t.read.errorTitle : name(letter, t, r.type);
   return (
     <>
+      <Old error={error} again={refetch} />
       <Band>
         <Back to="/letters" />
         <div className="title-row">
@@ -188,20 +189,6 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
       {r.help_reasons.length ? (
         <Notice tone="check"><h2>{t.view.help}</h2><p><span lang="en">{r.help_reasons.join(" ")}</span> {t.view.helpTail}</p></Notice>
       ) : null}
-      {r.deadlines.length || r.also_found.length ? (
-        <section className="block" aria-labelledby="dates">
-          <h2 id="dates">{t.view.dates}</h2>
-          {r.deadlines.map((x) => <DeadlineCard key={x.key} letter={letter} reading={r} deadline={x} point={point} careful={warnings.length > 0} />)}
-          {r.also_found.length ? (
-            <Notice tone="check">
-              <p>{t.view.readTwice}</p>
-              <ul>{r.also_found.map((x) => <li key={`${x.action}${x.date}`}>{t.todo[x.action] ?? t.todo.other}: {when(x.action, day(x.date, true), t)}</li>)}</ul>
-              <p>{t.view.lookIn}</p>
-            </Notice>
-          ) : null}
-        </section>
-      ) : null}
-      {r.deadlines.length ? null : <p className="muted">{t.view.noDeadline}</p>}
       <section className="panel" aria-labelledby="short">
         <h2 id="short">{t.view.inShort}</h2>
         {e?.missing ? <p className="muted" lang="en">{e.missing}</p> : e ? <div {...text}><p><Text>{e.summary}</Text></p>{e.important?.points.some((p) => p.kind === "do") ? null : <p><Text>{e.request}</Text></p>}</div> : null}
@@ -219,8 +206,22 @@ function Result({ letter, reading: r, point, job }: { letter: Letter; reading: R
             ))}
           </dl>
         ) : null}
-        <ToKnow explanation={e} text={text} point={point} careful={warnings.length > 0} />
       </section>
+      {r.deadlines.length || r.also_found.length ? (
+        <section className="block" aria-labelledby="dates">
+          <h2 id="dates">{t.view.dates}</h2>
+          {r.deadlines.map((x) => <DeadlineCard key={x.key} letter={letter} reading={r} deadline={x} point={point} careful={warnings.length > 0} />)}
+          {r.also_found.length ? (
+            <Notice tone="check">
+              <p>{t.view.readTwice}</p>
+              <ul>{r.also_found.map((x) => <li key={`${x.action}${x.date}`}>{t.todo[x.action] ?? t.todo.other}: {when(x.action, day(x.date, true), t)}</li>)}</ul>
+              <p>{t.view.lookIn}</p>
+            </Notice>
+          ) : null}
+        </section>
+      ) : null}
+      {r.deadlines.length ? null : <p className="muted">{t.view.noDeadline}</p>}
+      <ToKnow explanation={e} text={text} point={point} careful={warnings.length > 0} />
       {notices.length ? (
         <Notice>
           <p>{t.view.notice}</p>
@@ -303,19 +304,22 @@ function ToKnow({ explanation, text, point, careful }: { explanation?: Explanati
     </li>
   );
   return (
-    <>
-      <h2>{careful ? t.view.claims : t.view.toKnow}</h2>
+    <section className="panel" aria-labelledby="know">
+      <h2 id="know">{careful ? t.view.claims : t.view.toKnow}</h2>
       {points.length ? <ul className="know">{first.map(item)}</ul> : <p className="muted">{left_out.length ? t.view.noPoints : t.view.noFurther}</p>}
       {rest.length ? <details><summary>{t.view.morePoints(rest.length)}</summary><ul className="know">{rest.map(item)}</ul></details> : null}
       {points.length && left_out.length ? <Notice tone="check"><p>{t.view.notSearched(list(left_out.map(String)))}</p></Notice> : null}
       {points.length ? <p className="small muted">{t.view.picked}</p> : null}
-    </>
+    </section>
   );
 }
 
+// After these dates something may still be possible, such as an objection to a court order until it is enforced (ZPO § 694).
+const MAY_COUNT = ["object", "sue", "defend", "cancel", "agree"];
+
 /** The person confirms every date (R13). Until then it counts as Helo's reading only. */
 function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter: Letter; reading: Reading; deadline: Deadline; point: (p: Place) => void; careful: boolean }) {
-  const { t, lang, day, daysLeft, list } = useWords();
+  const { t, lang, day, list } = useWords();
   const me = useMe().data;
   const refresh = useRefresh(letter.id);
   const { run, busy } = useAction();
@@ -334,11 +338,17 @@ function DeadlineCard({ letter, reading, deadline: x, point, careful }: { letter
     <article className={`due${answer && !careful ? "" : " open"}`}>
       <div>
         <div className="what">{t.todo[x.action] ?? t.todo.other}{german ? <> <bdi className="muted" lang="de">({german})</bdi></> : null}</div>
-        <div className="when num">{date ? when(x.action, day(date, true), t) : t.date.unclear}</div>
-        {date ? <div className="muted">{daysLeft(date)}</div> : null}
+        <div className="on-day">
+          <Leaf date={date} large />
+          <div>
+            <div className="when num">{date ? when(x.action, day(date, true), t) : t.date.unclear}</div>
+            {date ? <div><Left date={date} /></div> : null}
+          </div>
+        </div>
+        {date && date < isoToday() && !letter.done && !careful && x.action !== "appear" ? <p className="passed-note">{MAY_COUNT.includes(x.action) ? t.deadline.passedRight : t.deadline.passed}</p> : null}
         {careful ? <div><Mark tone="bad">{t.deadline.fromSuspicious}</Mark></div>
           : x.certain || answer ? null
-          : <div><Mark tone="check">{t.deadline.notSure}</Mark>{x.reasons[0] ? <p className="small muted" lang="en">{x.reasons[0]}</p> : null}</div>}
+          : <div><Mark tone="check">{t.mark.unsure}</Mark>{x.reasons[0] ? <p className="small muted" lang="en">{x.reasons[0]}</p> : null}</div>}
         {fact ? <Said place={fact} text={fact.source_text} point={point} /> : null}
         {missing ? (
           <div className="answer">

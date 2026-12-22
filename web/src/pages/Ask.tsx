@@ -7,7 +7,7 @@ import { api } from "../api";
 import { useWords } from "../i18n";
 import { isoToday, name, when } from "../logic";
 import type { DueDate, QuestionAnswer, ToPay, ToPayItem } from "../types";
-import { Band, Fold, Mark, Notice, Segments, Spinner, Text, problem, useAction, useTitle } from "../ui";
+import { Band, DateState, Fold, Mark, Notice, Segments, Spinner, Text, problem, useAction, useTitle, Waiting } from "../ui";
 import { useWho, WhoFilter } from "../who";
 import { LetterLink } from "./Letters";
 
@@ -91,7 +91,7 @@ function Amount({ item }: { item: ToPayItem }) {
       text={item.source_text ? <>{item.page ? `${t.search.page(item.page)}: ` : null}<span>{item.source_text}</span></> : null}>
       <span className="meta">
         <span>{item.date ? t.ask.byDate(day(item.date, true)) : t.ask.noDate}</span>
-        {item.date && !item.date_certain ? <Mark tone="check">{t.mark.confirm}</Mark> : null}
+        {item.date && !item.date_certain ? <Mark tone="check">{t.mark.unsure}</Mark> : null}
         {item.not_counted ? <Mark tone={item.not_counted === "careful" ? "bad" : "check"}>{t.ask.why[item.not_counted]}</Mark> : null}
       </span>
     </LetterLink>
@@ -145,6 +145,11 @@ function AskBox() {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
       <button className="main big" disabled={busy}>{t.ask.send}</button>
+      {text ? null : (
+        <div className="ideas" role="group" aria-label={t.ask.ideasLabel}>
+          {t.ask.ideas.map((idea) => <button key={idea} type="button" onClick={() => { setText(idea); field.current?.focus(); }}>{idea}</button>)}
+        </div>
+      )}
       <p className="small muted">{t.ask.freeHelp}</p>
     </form>
   );
@@ -155,10 +160,11 @@ function Asked() {
   const { t } = useWords();
   const client = useQueryClient();
   const { run, busy } = useAction();
-  const { data } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["questions"], queryFn: api.questions,
     refetchInterval: (query) => (query.state.data?.some((q) => q.state === "waiting") ? 3000 : false),
   });
+  if (!data && error) return <Waiting error={error} again={refetch} />;
   if (!data?.length) return null;
   const forget = (id: string) => run(async () => { await api.forgetQuestion(id); await client.invalidateQueries({ queryKey: ["questions"] }); });
   return (
@@ -266,7 +272,7 @@ function Dates({ dates }: { dates: DueDate[] }) {
         <li key={`${d.document}-${d.action}-${d.date}`}>
           <Link to={`/letters/${d.document}`}><strong>{when(d.action, day(d.date, true), t)}</strong></Link>
           <span>, {name({ title: d.title, result: null }, t, d.type)}</span>{" "}
-          {d.careful ? <Mark tone="bad">{t.mark.suspiciousLetter}</Mark> : d.confirmed ? null : <Mark tone="check">{t.mark.confirm}</Mark>}
+          {d.careful ? <Mark tone="bad">{t.mark.suspiciousLetter}</Mark> : <DateState certain={d.certain !== false} confirmed={d.confirmed} />}
         </li>
       ))}
     </ul>

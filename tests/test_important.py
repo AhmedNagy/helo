@@ -116,3 +116,10 @@ def test_a_real_request_survives():
     recall = "The letter asks you to stop using the toaster and to unplug it."
     assert request_or_gap(recall, "en") == recall
     assert request_or_gap("The letter asks you to return the form. It does not ask for a payment.", "en") == "The letter asks you to return the form."
+
+
+def test_a_right_is_not_called_asked():
+    """"You can cancel within three months" became "The letter asks you to cancel" (rule 10)."""
+    text = "Der Tarif kostet 34,99 €.\nSie können den Vertrag innerhalb von drei Monaten kündigen."
+    out = run([point("The letter asks you to cancel the contract within three months.", 2)], text=text)
+    assert out["points"][0]["kind"] == "right" and out["points"][0]["doubts"]

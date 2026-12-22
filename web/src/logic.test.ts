@@ -21,10 +21,25 @@ describe("the overview", () => {
   const today = "2027-01-10";
 
   it("puts the next four months first, and keeps later and past dates reachable (R36)", () => {
-    const p = plan([letter("a", [due("pay", "2027-01-20"), due("expire", "2031-05-01"), due("reply", "2027-01-05")])], today);
+    const p = plan([letter("a", [due("pay", "2027-01-20"), due("expire", "2031-05-01"), due("reply", "2026-10-05"), due("appear", "2027-01-09")])], today);
     expect(p.next.map((t) => t.date)).toEqual(["2027-01-20"]);
     expect(p.later.map((t) => t.date)).toEqual(["2031-05-01"]);
-    expect(p.past.map((t) => t.date)).toEqual(["2027-01-05"]);
+    expect(p.past.map((t) => t.date)).toEqual(["2027-01-09", "2026-10-05"]);
+    expect(p.overdue).toEqual([]);
+  });
+
+  it("keeps a date that passed not long ago in sight, first the ones that cost a right", () => {
+    const p = plan([letter("a", [due("pay", "2027-01-09"), due("object", "2027-01-06")]), letter("b", [due("defend", "2027-01-02")]),
+      letter("c", [due("pay", "2027-01-08")], { done: true })], today);
+    expect(p.overdue.map((t) => t.deadline.action)).toEqual(["object", "defend", "pay"]);
+    expect(p.past).toEqual([]);
+  });
+
+  it("never leaves out a letter silently: unread, unreadable, or suspicious without a date", () => {
+    const letters = [letter("unread", [], { result: null }), letter("failed", [], {}, { error: "No text" }), letter("scam", [], {}, { warnings: 1 }),
+      letter("scam with a date", [due("pay", "2027-01-20")], {}, { warnings: 1 }), letter("being read", [], { result: null }),
+      letter("done", [], { result: null, done: true }), letter("nothing asked", [])];
+    expect(plan(letters, today, new Set(["being read"])).look.map((d) => d.id)).toEqual(["unread", "failed", "scam"]);
   });
 
   it("uses the date the person confirmed instead of Helo's", () => {
@@ -84,6 +99,7 @@ describe("the list of letters", () => {
       ["Set at 2,312.40 EUR, of which €2,000.00. Pay by 14 January 2027.", ["2,312.40 EUR", "€2,000.00", "14 January 2027"]],
       ["Zahlen Sie 312,40 € bis zum 14. Januar 2027.", ["312,40 €", "14. Januar 2027"]],
       ["ادفع 312.40 يورو حتى 14 يناير 2027.", ["312.40 يورو", "14 يناير 2027"]],
+      ["The amount due is 85.00 euros.", ["85.00 euros"]],
       ["Page 12 of 2026", []],
     ] as [string, string[]][]) {
       const parts = standsOut(text);

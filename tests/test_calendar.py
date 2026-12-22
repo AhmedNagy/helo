@@ -18,8 +18,8 @@ PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").re
 NOW = datetime(2027, 1, 10, 8, 0, tzinfo=timezone.utc)
 
 
-def due(action="pay", when=date(2027, 1, 20), confirmed=False, careful=False, title="", type="invoice", number=12):
-    return calendar.Due(uuid4(), number, title, type, f"{action}:{when}", action, when, confirmed, careful)
+def due(action="pay", when=date(2027, 1, 20), confirmed=False, careful=False, title="", type="invoice", number=12, certain=True):
+    return calendar.Due(uuid4(), number, title, type, f"{action}:{when}", action, when, confirmed, careful, certain)
 
 
 def unfold(text: str) -> list[str]:
@@ -29,11 +29,18 @@ def unfold(text: str) -> list[str]:
 # --- The file ----------------------------------------------------------------------------------------------------------------
 
 def test_each_date_is_an_all_day_event_with_two_alarms_before_it():
-    lines = unfold(calendar.ics([due()], "en", "https://helo.local:8400", NOW))
+    lines = unfold(calendar.ics([due(certain=False)], "en", "https://helo.local:8400", NOW))
     assert "DTSTART;VALUE=DATE:20270120" in lines and "DTEND;VALUE=DATE:20270121" in lines
     assert [l for l in lines if l.startswith("TRIGGER")] == ["TRIGGER;RELATED=START:-P6DT15H", "TRIGGER;RELATED=START:-PT15H"]
     assert "SUMMARY:Pay: bill (letter 12) – please confirm the date" in lines and "STATUS:TENTATIVE" in lines
     assert any(l.startswith("URL:https://helo.local:8400/letters/") for l in lines)
+
+
+def test_only_a_date_helo_doubts_asks_for_confirmation_in_its_title():
+    """On every event the request would soon mean nothing. The event itself still says that nobody confirmed the date (R13)."""
+    lines = unfold(calendar.ics([due()], "en", "x", NOW))
+    assert "SUMMARY:Pay: bill (letter 12)" in lines and "STATUS:TENTATIVE" in lines
+    assert any("confirm it in Helo" in l for l in lines if l.startswith("DESCRIPTION"))
 
 
 def test_an_event_names_no_sender_and_no_amount():
@@ -66,7 +73,7 @@ def test_a_suspicious_letter_never_says_pay():
 def letter(id, deadlines, done=False, concerns=None, error=None, warnings=0):
     return {"id": id, "number": 3, "title": "", "done": done, "concerns": concerns,
             "result": {"type": "invoice", "error": error, "warnings": warnings,
-                       "deadlines": [{"key": f"{a}:{d}", "action": a, "date": d, "answer": answer} for a, d, answer in deadlines]}}
+                       "deadlines": [{"key": f"{a}:{d}", "action": a, "date": d, "answer": answer, "certain": True} for a, d, answer in deadlines]}}
 
 
 def test_only_open_letters_with_a_date_and_the_confirmed_date_counts():

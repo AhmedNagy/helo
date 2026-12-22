@@ -234,7 +234,7 @@ def _took(begun: float) -> str:
 
 def _due(x: calendar.Due) -> dict:
     return {"document": x.document, "number": x.number, "title": x.title, "type": x.type, "action": x.action,
-            "date": x.date, "confirmed": x.confirmed, "careful": x.careful}
+            "date": x.date, "confirmed": x.confirmed, "certain": x.certain, "careful": x.careful}
 
 
 def _sources(conn, embedder, can_embed: bool, question: str, words: str, usual: str, letters: list[dict],

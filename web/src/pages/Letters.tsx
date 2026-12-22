@@ -5,22 +5,23 @@ import { useWords } from "../i18n";
 import { byMonth, dateOf, family, name, nextDate, status, TONE, when, type Status } from "../logic";
 import { useAmounts, useOverview } from "../queries";
 import type { Job, Summary } from "../types";
-import { Band, Fold, Icon, Loading, Mark, Text, Tile, useTitle } from "../ui";
+import { Band, Fold, Icon, Mark, Old, Text, Tile, useTitle, Waiting } from "../ui";
 import { PersonTag, useWho, WhoFilter, type Who } from "../who";
 import { SearchBox } from "./Search";
 
 export function Letters() {
   const { t, month } = useWords();
-  const { data } = useOverview();
+  const { data, error, refetch } = useOverview();
   const who = useWho();
   const amountOf = useAmounts();
   useTitle(t.myLetters);
-  if (!data) return <Loading />;
+  if (!data) return <Waiting error={error} again={refetch} />;
   const letters = data.documents.filter(who.shows);
   const [open, done] = [letters.filter((d) => !d.done), letters.filter((d) => d.done)];
   const row = (d: Summary) => <LetterRow key={d.id} letter={d} job={data.jobs.find((j) => j.document_id === d.id)} who={who} amount={amountOf(d.id)} />;
   return (
     <>
+      <Old error={error} again={refetch} />
       <Band>
         <h1>{t.myLetters}</h1>
         {data.documents.length ? <SearchBox /> : <><p>{t.home.welcome}</p><Link className="button main big" to="/add">{t.home.addFirst}</Link></>}
@@ -52,7 +53,7 @@ function LetterRow({ letter, job, who, amount }: { letter: Summary; job: Job | u
     <LetterLink id={letter.id} title={name(letter, t)} sender={r?.sender} text={headline ? <Text>{headline}</Text> : null} type={r?.type} careful={careful}>
       <span className="chips">
         {amount && !letter.done ? <span className="chip t-money num">{money(amount)}</span> : null}
-        {due ? <DateChip words={when(due.action, short(dateOf(due)!).day, t)} checked={Boolean(due.answer)} /> : null}
+        {due ? <DateChip words={when(due.action, short(dateOf(due)!).day, t)} certain={due.certain} confirmed={Boolean(due.answer)} /> : null}
         {QUIET.includes(state) ? null : <Mark tone={TONE[state]}>{t.mark[state]}</Mark>}
         <PersonTag who={who} id={letter.concerns} />
       </span>
@@ -60,12 +61,13 @@ function LetterRow({ letter, job, who, amount }: { letter: Summary; job: Job | u
   );
 }
 
-/** A date in a few words. Unchecked, it carries the yellow sign, and says so to screen readers. */
-export function DateChip({ words, checked }: { words: string; checked: boolean }) {
+/** A date in a few words. If Helo doubts it, it carries the yellow sign, and says so to screen readers. */
+export function DateChip({ words, certain, confirmed }: { words: string; certain: boolean; confirmed: boolean }) {
   const { t } = useWords();
+  const state = confirmed ? undefined : certain ? t.mark.unconfirmed : t.mark.unsure;
   return (
-    <span className="chip date-chip" title={checked ? undefined : t.mark.confirm}>
-      <Icon name="visit" />{words}{checked ? null : <><span className="sign" aria-hidden="true">?</span><span className="hidden">{t.mark.confirm}</span></>}
+    <span className="chip date-chip" title={state}>
+      <Icon name="visit" />{words}{confirmed || certain ? null : <span className="sign" aria-hidden="true">?</span>}{state ? <span className="hidden">{state}</span> : null}
     </span>
   );
 }

@@ -10,7 +10,7 @@ from pathlib import Path
 from .check import check
 from .deep import written
 from .explain import NO_REQUEST, ORDER, UNBACKED, deadline_sentences, facts_for_model, problems, request_or_gap
-from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material
+from .extract import LANGUAGES, PROMPT_VERSION, explain, extract, material, only_allows
 from .important import important_points
 from .mac import MacError
 from .recognition import RecognitionError, engine as text_engine
@@ -18,7 +18,7 @@ from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "15"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "16"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
 LOAD_MODEL = "Load the model"
@@ -114,7 +114,7 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
                     entry.update(explain(reader, target, facts, letter))
                     entry["summary"], entry["request"] = written(entry["summary"], target), request_or_gap(written(entry["request"], target), target)
                     entry["problems"] = problems({k: entry[k] for k in ("summary", "request")}, text, target, checked["facts"])
-                    asked = any(f["kind"] == "request" and f["page"] for f in checked["facts"]) or any(d["action"] in ASKING or (d["action"] == "other" and d["certain"]) for d in checked["deadlines"])
+                    asked = any(f["kind"] == "request" and f["page"] and not only_allows(f["source_text"]) for f in checked["facts"]) or any(d["action"] in ASKING or (d["action"] == "other" and d["certain"]) for d in checked["deadlines"])
                     if not asked and entry["request"] not in NO_REQUEST:
                         entry["problems"].append(UNBACKED)
                 except ReaderError as e:

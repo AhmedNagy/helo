@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError, pageUrl } from "./api";
 import { useWords } from "./i18n";
 import type { Messages } from "./i18n/en";
-import { standsOut, type Family } from "./logic";
+import { addDays, isoToday, standsOut, type Family } from "./logic";
 
 export function Mark({ tone, children }: { tone: "good" | "check" | "bad" | "off"; children: ReactNode }) {
   const sign = { good: "✓", check: "?", bad: "✕", off: "–" }[tone];
@@ -60,6 +60,26 @@ export function Loading() {
   );
 }
 
+/** Instead of a screen without data: that it loads, or why it could not. A screen must not look as if it were loading forever. */
+export function Waiting({ error, again }: { error: unknown; again: () => unknown }) {
+  const { t } = useWords();
+  if (!error) return <Loading />;
+  return <Notice tone="bad"><div role="alert"><p>{problem(error, t)}</p></div><div><button onClick={() => again()}>{t.tryAgain}</button></div></Notice>;
+}
+
+/** Above data that could not be refreshed: it may be old. */
+export function Old({ error, again }: { error: unknown; again: () => unknown }) {
+  const { t } = useWords();
+  return error ? <Notice tone="check"><p role="status">{problem(error, t)} {t.mayBeOld}</p><div><button onClick={() => again()}>{t.tryAgain}</button></div></Notice> : null;
+}
+
+/** What is known about a date nobody confirmed (R13). Only a date Helo doubts itself carries the yellow sign: on every date
+ *  it would soon mean nothing. */
+export function DateState({ certain, confirmed }: { certain: boolean; confirmed: boolean }) {
+  const { t } = useWords();
+  return confirmed ? null : certain ? <span className="muted">{t.mark.unconfirmed}</span> : <Mark tone="check">{t.mark.unsure}</Mark>;
+}
+
 export function Notice({ tone, children }: { tone?: "check" | "bad"; children: ReactNode }) {
   return <div className={`notice${tone ? ` ${tone}` : ""}`}>{children}</div>;
 }
@@ -98,6 +118,24 @@ export type IconName = keyof typeof DRAWINGS;
 /** A picture on its colour. The same thing has the same picture everywhere, and words always stand beside it. */
 export function Tile({ icon, tone = "plain", small }: { icon: IconName; tone?: Family; small?: boolean }) {
   return <span className={`tile t-${tone}${small ? " small-tile" : ""}`} aria-hidden="true"><Icon name={icon} /></span>;
+}
+
+/** How much time is left, or how long ago it was. */
+export function Left({ date }: { date: string }) {
+  const { daysLeft } = useWords();
+  return <span className={`left${date < isoToday() ? " passed" : ""}`}>{daysLeft(date)}</span>;
+}
+
+/** A leaf of a calendar. The date stands in words beside it, so screen readers skip the leaf. */
+export function Leaf({ date, year, large }: { date: string | null; year?: boolean; large?: boolean }) {
+  const { short } = useWords();
+  const parts = date ? short(date) : null;
+  const tone = !date ? "" : date < isoToday() ? " passed" : date <= addDays(isoToday(), 7) ? " soon" : "";
+  return (
+    <span className={`date${tone}${large ? " large" : ""}`} aria-hidden="true">
+      {parts ? <><span>{year ? parts.year : parts.weekday}</span><b>{parts.number}</b><span>{parts.month}</span></> : <b>?</b>}
+    </span>
+  );
 }
 
 /** Text whose sums and dates stand out, so that the eye finds them. */

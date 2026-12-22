@@ -32,7 +32,7 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 ## Deadlines and reminders
 
 - **R12** Deadlines are calculated by code using [documented rules](german-letters.md), and the calculation is shown.
-- **R13** The user confirms every critical deadline. Until then it is shown as unconfirmed, but reminders are still sent.
+- **R13** The user confirms every critical deadline. Until then it is shown as unconfirmed, but reminders are still sent. Since 22 December 2026 the yellow sign stands only on dates Helo is not certain about; other unconfirmed dates say so in quiet words ([D79](decisions.md)).
 - **R14** If two dates are possible, the earlier one is used and the reason is shown.
 - **R15** Reminders come well before the deadline and again shortly before it, until the user marks it done. In the first version they are alarms in the family's calendar ([D49](decisions.md)); a deadline marked done leaves the calendar. In the family app since 19 December 2026: a week before and the day before at 9:00, for appointments the day before and on the day, for end dates a month and a week before.
 - **R16** Deadlines can be added to the family's own calendar, so that they survive a Helo failure. Each person subscribes their calendar app to a secret address from the settings ([D65](decisions.md)).
@@ -44,7 +44,8 @@ Email forwarding needs a reachable mail address. It may start as "upload the ema
 - **R18** The user can search documents by text, sender, type and date. In the family app since 19 December 2026: every word must stand in a page, the letter's name or its sender, also as part of a word, in all three languages; filters for kind and date. Since 20 December 2026, a search of two words or more also shows letters close in meaning, in any of the three languages, with the passage that matched ([D73](decisions.md)).
 - **R19** The user can ask questions about their documents. Answers cite the documents used, or say that nothing was found. In the family app since 20 December 2026, the first questions are answered by code without a model ([D71](decisions.md)): how much the open letters ask for, in all or this or next month, for everybody or one person, with each amount's letter, page and words; and who writes to the household, with their letters. Since 20 December 2026 also in a person's own words ([D75](decisions.md)): every sentence of an answer names the passages of the letters it rests on, money and dates due are answered by code, and an answer with nothing found says what Helo found in the letters it has.
 - **R37** If a letter asks for something without naming a date, it still stands among the next things to do. Every other document shows its most important point in the list of letters.
-- **R20** Overviews say what they are based on, for example "based on the 12 documents you added", and never that nothing is due.
+- **R20** Overviews say what they are based on, for example "based on the 12 letters Helo has read", and never that nothing is due. They count only letters Helo has read, and say how many are missing.
+- **R40** No open letter is left out of the overview silently. Letters that are not read, could not be read, or are suspicious and name no date are listed to be looked at in person. A date that passed in the last 60 days stays in sight until the letter is marked done. If the letters cannot be loaded, Helo says so and offers to try again. In the family app since 22 December 2026 ([D79](decisions.md)).
 
 ## Control
 

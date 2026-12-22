@@ -14,13 +14,14 @@ from uuid import UUID
 KEEP_PAST = 30  # days a passed date stays in the calendar
 
 ACTION = {
-    "en": {"pay": "Pay", "object": "Last day to object", "sue": "Last day to go to court", "cancel": "Last day to cancel",
+    "en": {"pay": "Pay", "object": "Last day to object", "sue": "Last day to go to court", "defend": "Last day to answer the court", "cancel": "Last day to cancel",
            "agree": "Say whether you agree", "reply": "Answer or send something", "appear": "Appointment", "expire": "Valid until",
            "other": "Something is due"},
     "de": {"pay": "Zahlen", "object": "Letzter Tag für Widerspruch oder Einspruch", "sue": "Letzter Tag für eine Klage",
+           "defend": "Letzter Tag, um dem Gericht zu antworten",
            "cancel": "Letzter Tag zum Kündigen", "agree": "Sagen, ob Sie zustimmen", "reply": "Antworten oder etwas schicken",
            "appear": "Termin", "expire": "Gültig bis", "other": "Etwas ist fällig"},
-    "ar": {"pay": "الدفع", "object": "آخر يوم للاعتراض", "sue": "آخر يوم للجوء إلى المحكمة", "cancel": "آخر يوم للإلغاء",
+    "ar": {"pay": "الدفع", "object": "آخر يوم للاعتراض", "sue": "آخر يوم للجوء إلى المحكمة", "defend": "آخر يوم للرد على المحكمة", "cancel": "آخر يوم للإلغاء",
            "agree": "التصريح بالموافقة أو عدمها", "reply": "الرد أو إرسال شيء", "appear": "موعد", "expire": "صالح حتى", "other": "شيء مستحق"},
 }
 KIND = {
@@ -67,6 +68,7 @@ class Due:
     date: date
     confirmed: bool
     careful: bool
+    certain: bool = True  # False: Helo itself is not sure of the date
 
 
 def dues(letters: list[dict], person: UUID | None = None, today: date | None = None) -> list[Due]:
@@ -81,7 +83,7 @@ def dues(letters: list[dict], person: UUID | None = None, today: date | None = N
             when = x["answer"] or x["date"]
             if when is None or when < today - timedelta(days=KEEP_PAST):
                 continue
-            out.append(Due(d["id"], d["number"], d["title"], r["type"], x["key"], x["action"], when, x["answer"] is not None, r["warnings"] > 0))
+            out.append(Due(d["id"], d["number"], d["title"], r["type"], x["key"], x["action"], when, x["answer"] is not None, r["warnings"] > 0, x["certain"]))
     return sorted(out, key=lambda x: (x.date, x.number))
 
 
@@ -113,7 +115,7 @@ def ics(items: list[Due], language: str, link: str, now: datetime | None = None)
         if x.careful:  # never "Pay" for a letter that may be a scam: the alarm must not push anybody to act on it
             summary = f"{w['careful']}: {what} ({w['letter']} {x.number})"
         else:
-            summary = f"{actions.get(x.action, actions['other'])}: {what} ({w['letter']} {x.number})" + ("" if x.confirmed else f" – {w['confirm']}")
+            summary = f"{actions.get(x.action, actions['other'])}: {what} ({w['letter']} {x.number})" + ("" if x.confirmed or x.certain else f" – {w['confirm']}")
         url = f"{link}/letters/{x.document}"
         lines += ["BEGIN:VEVENT", f"UID:{x.document}-{x.key.replace(':', '-')}@helo", f"DTSTAMP:{stamp}",
                   f"DTSTART;VALUE=DATE:{x.date:%Y%m%d}", f"DTEND;VALUE=DATE:{x.date + timedelta(days=1):%Y%m%d}",

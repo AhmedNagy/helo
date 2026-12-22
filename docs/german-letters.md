@@ -70,6 +70,10 @@ How Helo treats open points, always towards the earlier date:
 
 Some decisions cannot be challenged by Widerspruch, only in court. Never assume which applies: take it from the letter, or say it is unclear.
 
+**Being sued.** With a claim (Klage) the court asks the defendant to say within two weeks after service whether they want to defend themselves (Verteidigungsanzeige), and gives at least two more weeks for the written answer (Klageerwiderung): [ZPO § 276](https://www.gesetze-im-internet.de/zpo/__276.html), checked 22 December 2026. Helo names this “answer the court”, not “go to court”. There is no rule of Helo's own for it yet: the period is taken from the letter, and shown as uncertain where a weekend is involved.
+
+**After a Mahnbescheid's two weeks.** An objection still counts as long as the enforcement order (Vollstreckungsbescheid) has not been issued, and a later one is treated as an Einspruch: [ZPO § 694](https://www.gesetze-im-internet.de/zpo/__694.html), checked 22 December 2026. Helo does not calculate this. It only says that a passed date does not always mean it is too late, and who can tell.
+
 **When the office pays.** “Die Überweisung erfolgt innerhalb von 10 Werktagen” in a letter about a refund is the office's own deadline. Helo lists it with the other dates, not as something the reader must do.
 
 **A notice period is no deadline.** “Kann mit einer Frist von zwei Wochen gekündigt werden” says how long a contract goes on after somebody cancels it ([BGB § 622](https://www.gesetze-im-internet.de/bgb/__622.html), checked 17 December 2026). Nobody has to act within two weeks of the letter. Helo lists the sentence as a notice period (Kündigungsfrist) without a date. It stays a deadline if the sentence says what the period starts with, such as “nach Zugang dieses Schreibens”, or names a last day. A day on which a contract ends is still shown.

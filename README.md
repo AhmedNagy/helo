@@ -37,8 +37,8 @@ It does all of that **on your own computer**. No letter ever leaves the house.
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="assets/screenshots/phone-overview.png" alt="The first screen on a phone: who asks for what and by when, with the top of that letter looking out of its envelope" width="100%"><br>
-      <sub><b>What to do next</b><br>The next thing large, with its letter. The rest in a short list.</sub>
+      <img src="assets/screenshots/phone-overview.png" alt="The first screen on a phone: who asks for what and by when, on one card with a calendar leaf and the letter itself" width="100%"><br>
+      <sub><b>What to do next</b><br>The next letter on one card. The rest in a short list.</sub>
     </td>
     <td align="center" width="25%">
       <img src="assets/screenshots/phone-letters.png" alt="The list of letters on a phone: each with a coloured picture for its kind, the amount and the next date" width="100%"><br>
