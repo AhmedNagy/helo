@@ -153,6 +153,8 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-17 | Same, Arabic | 2 | 2 of 2 | 0 | 6 of 6 | 1 of 2 |
 | 2026-12-18 | Qwen4 35B A3B 4-bit (Unsloth), version 14, **invented samples** | 20 | same as version 13 | 0 | same | same |
 | 2026-12-19 | Qwen4 35B A3B 4-bit (Unsloth), version 15, **invented samples** | 20 | same as version 14 | 0 | same | same |
+| 2026-12-21 | Qwen4 35B "Compact-v3" in Strata 0.2.37, version 15, **invented samples**, as a trial | 20 | 15 of 15 | 0 | 58 of 60 | 3 of 20 |
+| 2026-12-22 | Qwen4 35B UD-IQ4_XS in Strata 0.2.37, version 15, **invented samples**, the usual model from now on | 20 | 15 of 15 | 0 | 60 of 60 | 2 of 20 |
 
 The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 
@@ -352,3 +354,25 @@ Qwen4 35B with bge-m3 on the Demo household ([D75](decisions.md)), seven questio
 - **No sentence was dropped by the checks** in these answers; the tests show that a sentence with a date, amount or period not in its passage, advice, an all-clear or a passage not given is dropped.
 - **Time:** 8–44 seconds per question on this Mac, the first with loading the model.
 - **A payslip's net pay was buried in its table** (found on 21 December 2026). Passages had lost their rows, a table was cut in two, and the whole run of figures was printed as the source. Since then the model gets whole pages with rows, and the figure stands alone with its row. Tried with an invented payslip of six dense tables among three other letters, in a throwaway database: net earnings and amount paid out both right in English and Arabic; the income tax withheld, in German, and the income tax on a tax notice, in English, right too. 26–30 seconds per question once the model is loaded. **One payslip layout, as a PDF with text; photos of payslips are not tried.**
+
+### Strata as a faster engine, 21 December 2026
+
+[Strata](https://github.com/Niko1221/strata) 0.2.37 (MIT licence, engine 0.1.89) as the program that runs Qwen4 35B, on the M1 Max with 32 GB, at the owner's request. It runs without any network, driven through a pipe like the Qwen of the Unsloth app. Three files of the model were tried on the 20 invented samples, and UD-IQ4_XS now reads for Helo ([D78](decisions.md)).
+
+| | Qwen through Unsloth (before) | Strata, UD-IQ4_XS (now) | Strata, Compact-v3 | Strata, Balanced-v3 |
+|---|---|---|---|---|
+| All 20 letters | 1,351–1,398 s | 579 s | 682 s | does not run |
+| Writing, tokens a second | 17 | 41 | 39 | |
+| Reading, tokens a second | 127 | 418 | 183 | |
+| Critical deadlines handled | 15 of 15 | 15 of 15 | 15 of 15 | |
+| Wrong deadlines shown as certain | 0 | 0 | 0 | |
+| Basic details | 60 of 60 | 60 of 60 | 58 of 60 | |
+| Needing confirmation | 3 of 20 | 2 of 20 | 3 of 20 | |
+
+- **2.3 times as fast with the same scores.** A letter takes 12 to 69 seconds, a question about the letters 10 to 19 instead of 18 to 45. No answer was outside its fixed form in 70 requests, nine of them with a picture.
+- **A fault in the engine made long letters wrong, without any error.** Above 2,048 tokens Qwen4 attends only to the tokens that score highest. Strata's fast scoring gives wrong scores on the M1 Max. On the ten-page bill it lost the payment date, the meter reading date and the new instalment, and once it invented a date. Helo's own search of the text still found both dates and marked them uncertain. With the slower scoring (`STRATA_METAL_QSA_SCORE_T=0`) every length tried is right, up to 25,700 characters, more than Helo sends at once. Helo sets that switch, and the installer refuses an engine that fails a long invented letter; with the fast scoring it did refuse. Compact-v3 was measured before this was known, so part of its misses may come from the same fault.
+- **Slightly less careful in its own words.** For the two certificates it names a request that the letters do not make, where the Qwen before said it found none. Helo marks both sentences. Asked what was bought at the supermarket, which no letter says, it answered with a toaster from a recall notice; the Qwen before found nothing.
+- **Balanced does not fit.** macOS lets the graphics processor use 26.8 GB of the 32, and this file needs about 28 to 30.
+- **Memory:** the engine takes about 23 GB while loaded, and leaves after ten idle minutes. The model for search by meaning fits beside it.
+- **Not tried:** a Mac with another chip or less memory, and real letters.
+- The project is three months old and changes daily, so the version is pinned and has to be tested again before every update.

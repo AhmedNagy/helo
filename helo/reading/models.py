@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import mac, unsloth
+from . import mac, strata, unsloth
 
 
 class ReaderError(RuntimeError):
@@ -63,26 +63,40 @@ class AppleReader(Reader):
 
 
 @dataclass(frozen=True)
-class UnslothReader(Reader):
-    """A model installed with the Unsloth app. Runs on this Mac, without network access."""
+class ProcessReader(Reader):
+    """A model Helo runs itself on this Mac, in a program of its own without network access."""
 
     model: str = ""
+    engine = None  # the module that runs it, with prepare(), ask() and its error
+    error = RuntimeError
 
     def prepare(self):
         try:
-            unsloth.prepare(self.model)
-        except unsloth.UnslothError as e:
+            self.engine.prepare(self.model)
+        except self.error as e:
             raise ReaderError(str(e)) from None
 
     def ask(self, instructions, prompt, schema, max_tokens, **more):
         try:
-            return _json(unsloth.ask(self.model, {"instructions": instructions + fields(schema), "prompt": prompt,
-                                                  "schema": strict(schema), "max_tokens": max_tokens * 3} | more))
-        except unsloth.UnslothError as e:
+            return _json(self.engine.ask(self.model, {"instructions": instructions + fields(schema), "prompt": prompt,
+                                                      "schema": strict(schema), "max_tokens": max_tokens * 3} | more))
+        except self.error as e:
             raise ReaderError(str(e)) from None
 
     def look(self, instructions, prompt, picture, schema, max_tokens):
         return self.ask(instructions, prompt, schema, max_tokens, picture=str(picture))
+
+
+class UnslothReader(ProcessReader):
+    """A model installed with the Unsloth app."""
+
+    engine, error = unsloth, unsloth.UnslothError
+
+
+class StrataReader(ProcessReader):
+    """Qwen4 through Strata's engine, installed with helo/reading/strata/install.py."""
+
+    engine, error = strata, strata.StrataError
 
 
 @dataclass(frozen=True)
@@ -174,13 +188,14 @@ def check_allowed(reader: Reader, *, invented: bool, redacted: bool) -> None:
 
 # --- Finding readers -------------------------------------------------------------------
 
-# The owner's choice (D40). Every letter is read by this model, unless somebody picks another one in the workbench.
-DEFAULT = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+# The owner's choice (D40, D78). Every letter is read by this model, unless somebody picks another one in the workbench.
+DEFAULT = f"strata/{strata.MODEL}"
+FALLBACK = "unsloth/Qwen4-35B-A3B-MLX-4bit"  # the same model through the Unsloth app: as good, half as fast
 
 
 def usual_reader() -> str:
-    """HELO_READER names another one, for computers without the Unsloth app."""
-    return os.environ.get("HELO_READER") or DEFAULT
+    """Strata's when it is installed, else the same model through Unsloth. HELO_READER names another one."""
+    return os.environ.get("HELO_READER") or (DEFAULT if strata.version() else FALLBACK)
 
 
 def default_reader(readers: list[Reader]) -> Reader | None:
@@ -219,6 +234,12 @@ def _unsloth() -> tuple[list[Reader], str]:
             for m in found], ", ".join(m.id.split("/")[-1] for m in found) or "No usable model downloaded"
 
 
+def _strata() -> tuple[list[Reader], str]:
+    if not (version := strata.version()):
+        return [], "Not installed: uv run python -m helo.reading.strata.install"
+    return [StrataReader(DEFAULT, "Qwen4 35B (Strata)", version, True, 24_000, sees=True, model=strata.MODEL)], version
+
+
 def available_readers() -> tuple[list[Reader], list[dict]]:
     """Readers that can be used now, and a note on each place that was checked."""
     readers: list[Reader] = []
@@ -227,9 +248,10 @@ def available_readers() -> tuple[list[Reader], list[dict]]:
     if apple:
         readers.append(apple)
     checked.append({"name": "Model built into this Mac", "found": bool(apple), "note": why or "German and English"})
-    installed, note = _unsloth()
-    readers += installed
-    checked.append({"name": "Unsloth app", "found": bool(installed), "note": note})
+    for name, look in (("Strata", _strata), ("Unsloth app", _unsloth)):
+        installed, note = look()
+        readers += installed
+        checked.append({"name": name, "found": bool(installed), "note": note})
     with httpx.Client(trust_env=False, timeout=1.5) as http:
         for url, name in servers().items():
             try:

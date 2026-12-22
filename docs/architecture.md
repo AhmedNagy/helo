@@ -263,6 +263,8 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 | `helo/reading/` | `pages` (text with positions), `rows` (answers back to their questions), `forms` (ticks and filled-in fields), `look` (second reading of the picture), `extract` (what the model is asked), `check` (does it stand in the letter?), `explain`, `important` (what one needs to know besides deadlines), `deep` (the detailed explanation), `questions` (what such a letter normally answers), `models` (who may read what), `pipeline` |
 | `helo/reading/recognition.py` | Text recognition behind one switch: Apple's or PaddleOCR |
 | `helo/reading/mac/` | Apple's text recognition and built-in model, in Swift |
+| `helo/reading/process.py` | A model in a program of its own, without network. Only one is loaded at a time |
+| `helo/reading/strata/` | Qwen4 through Strata's engine, and its installer |
 | `helo/reading/unsloth/` | Uses models installed with the Unsloth app, without copying them |
 | `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
 | `samples/` | Invented letters, their answers, and the script that draws them |
@@ -285,7 +287,7 @@ flowchart TB
     O["File opener render.py<br/>separate process"]
     V["Apple text recognition<br/>separate process, photos"]
     R["Deadline rules and calendar<br/>helo/deadlines, no AI"]
-    U["Qwen in Unsloth's Python<br/>separate process<br/>sandbox without network"]
+    U["Qwen in Strata's engine<br/>or the Unsloth app's<br/>separate process<br/>sandbox without network"]
   end
 
   X["Hosted models<br/>invented or redacted<br/>documents only"]
@@ -431,8 +433,11 @@ sequenceDiagram
 - **The detailed explanation is checked point by point.** The model names the lines each point rests on. Code marks a point if its numbers or dates do not stand there, if it rests on an empty box, if it contradicts the answer in the form, or if the sentence breaks off. It drops advice. If the model stops before the end, Helo goes on from there. Then it lists every line with an amount, date, tick or answer that no point mentions. It is written on request and kept with the reading.
 - **Usual questions only get pointers.** For each kind of letter, code holds a list of questions, such as "What is the rent?". The model answers with numbers of explained points, or of lines in the letter, and never with text. So it cannot add a claim. Code refuses an answer without the amount, date or subject the question needs. No question asks for a deadline.
 - **Explanations are in English unless other languages are chosen**, in the workbench under “Explain in” or with `helo-eval read --explain en,de,ar`. Each language is a separate request to the model.
-- **One usual model.** `DEFAULT` in `models.py` names it, and changing Helo to another model means changing that line. `HELO_READER` overrides it on one computer. If it is missing, Helo reports that instead of using a weaker one.
+- **One usual model.** `DEFAULT` in `models.py` names it: Qwen4 35B through Strata ([D78](decisions.md)). Where Strata is not installed, `FALLBACK` reads, the same model through the Unsloth app. `HELO_READER` overrides both on one computer. After a change of model, letters keep the reading they have, and the family app offers to read them again; a detailed explanation needs that first. If it is missing, Helo reports that instead of using a weaker one.
 - **Real documents go to local models only.** `check_allowed` in `models.py` is the one place that decides. Local means this computer or a numbered address in the home network. Ollama's hosted models count as outside, although their address looks local.
+- **Strata's engine is driven directly, not through its server.** The server only checks the form of an answer afterwards. The engine asks before every step which words are allowed, and `strata/worker.py` answers with masks made from the form (llguidance). The engine and the program that turns a picture into words are children of the worker, in the same sandbox without network. The worker runs in the Unsloth app's Python, which has the two libraries it needs.
+- **A letter cannot write the model's own marks.** The chat format has marks such as `<|im_end|>`. With Strata, text from a letter is turned into ordinary words even if it spells out such a mark (rule 8).
+- **Strata's faster scoring is switched off** (`STRATA_METAL_QSA_SCORE_T=0`). Above 2,048 words the model attends only to the words that score highest, and the fast scoring gave wrong scores on the M1 Max ([what happened](evaluation.md#strata-as-a-faster-engine-21-december-2026)). `uv run python -m helo.reading.strata.install check` repeats the test on any Mac.
 - **Unsloth models run without any network access.** Helo starts Unsloth's own Python in a macOS sandbox that blocks the network, and passes letters through a pipe. It needs neither Unsloth's server nor an API key. A test checks the block. A model that loads but has too little memory to answer is reported as such and unloaded.
 - **A letter's pages are prepared once, completely, by one task at a time** (`load_pages`). Opening a letter and reading it can start together. Before 17 December 2026 both wrote the same picture, and text recognition could see half of it: a line with an appointment went missing without any warning.
 - **The workbench is no place for everyday letters.** Until 21 December 2026 it also had a simple page, “My letters”. The family app replaced it ([D76](decisions.md)). Letters once added there are still in the private folder as the set `household`, are never scored, and move to the family app with `helo import-letters`.
@@ -456,14 +461,15 @@ Models to try first, checked December 2026:
 
 | Model | Size at 4-bit | Machine |
 |---|---|---|
-| Qwen4 35B A3B (Unsloth, MLX) | 33 GB on disk. Unsloth keeps part of it there, so it runs in 32 GB of memory | Mac, in use |
+| Qwen4 35B A3B (UD-IQ4_XS, Strata) | 34 GB on disk, of which 20 GB must fit into the memory of the graphics processor; about 3.7 GB of that stay free | Mac, in use |
+| Qwen4 35B A3B (Unsloth, MLX) | 33 GB on disk. Unsloth keeps part of it there, so it runs in 32 GB of memory | Mac, fallback |
 | Gemma 4 26B A4B | [14.4 GB](https://ai.google.dev/gemma/docs/core), plus working memory | Mac |
 | Gemma 4 31B | 8-bit: 34 GB, does not run in 32 GB. A 4-bit copy (19 GB) runs, and was [compared](evaluation.md#qwen-and-gemma-18-december-2026) on 18 December 2026 | Mac, not chosen |
 | Qwen3-VL 8B | about 6 GB | Mac, tight on the PC |
 | Qwen3-VL 4B | about 3.3 GB | PC |
 | Mistral OCR (EU provider) | hosted, about $4 per 1,000 pages | Invented or redacted documents only |
 
-Helo ships no model: each household installs and chooses its own ([D58](decisions.md)), so licences are not checked for now. The program that runs a model is a separate question if Helo ever ships one: Unsloth's is AGPL ([Q16](open-questions.md)).
+Helo ships no model: each household installs and chooses its own ([D58](decisions.md)), so licences are not checked for now. The program that runs a model is a separate question if Helo ever ships one: Strata's is MIT, Unsloth's is AGPL ([Q16](open-questions.md)).
 
 ## Security basics
 

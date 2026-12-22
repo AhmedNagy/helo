@@ -11,7 +11,7 @@ import pytest
 from evaluation.console import Console, Progress
 from evaluation.jobs import Jobs, read
 from evaluation.store import Store
-from helo.reading import pipeline, unsloth
+from helo.reading import pipeline, process as programs, unsloth
 from helo.reading.pages import Page
 
 from test_workbench import LOCAL, TEXT, photo
@@ -87,6 +87,8 @@ def test_closing_does_not_wait_for_a_long_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(unsloth, "WORKER", worker)
     monkeypatch.setattr(unsloth, "_python", lambda: __import__("pathlib").Path(sys.executable))
     monkeypatch.setattr(unsloth, "NO_NETWORK", "(version 1)(allow default)")
+    monkeypatch.setattr(programs, "_lock", threading.RLock())  # the interrupted question keeps it until Helo has ended
+    monkeypatch.setattr(programs, "_loaded", None)
     process, outcome = unsloth._Process(), []
 
     def ask():

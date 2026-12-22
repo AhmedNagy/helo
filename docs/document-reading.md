@@ -129,7 +129,7 @@ Found with 49 public sample notices downloaded that day ([evaluation](evaluation
 
 ## Which model
 
-Helo uses Qwen4 35B and nothing else ([D41](decisions.md)). Text recognition is a separate step and still Apple's. Measured on the M1 Max with 32 GB on 16 December 2026: 12.5 tokens a second. Its files take 33 GB, and it read 260 to 580 MB a second from disk while writing, so memory is the likely limit. Forcing the structure of the answer costs no time.
+Helo uses Qwen4 35B and nothing else ([D41](decisions.md)), since 21 December 2026 through Strata's engine ([D78](decisions.md)): 41 tokens a second instead of 17 ([measured](evaluation.md#strata-as-a-faster-engine-21-december-2026)). Text recognition is a separate step and still Apple's. The rest of this paragraph is about the same model through the Unsloth app, now the fallback. Measured on the M1 Max with 32 GB on 16 December 2026: 12.5 tokens a second. Its files take 33 GB, and it read 260 to 580 MB a second from disk while writing, so memory is the likely limit. Forcing the structure of the answer costs no time.
 
 Gemma 4 31B was compared with it on 18 December 2026 and read less reliably ([results](evaluation.md#qwen-and-gemma-18-december-2026)). Candidates if speed or memory becomes a problem, not tested here: Qwen3.6 35B (about 20 GB), [Gemma 4 26B](https://gemma.ai/models/gemma-4/model-card/) (about 15 GB) and [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) (about 6 GB, estimated). Compare them on our own letters, because no public test covers German letters explained in Arabic.
 

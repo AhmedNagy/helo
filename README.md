@@ -118,6 +118,12 @@ On the German samples, all 48 basic details (sender, type, dates, amounts) are r
 
 You need a Mac with Apple silicon and **macOS 26** or later, Apple's command line tools and [uv](https://docs.astral.sh/uv/). Helo reads with **Qwen4 35B**, installed with the [Unsloth](https://unsloth.ai) app as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory.
 
+The same model reads more than twice as fast through [Strata](https://github.com/Niko1221/strata). This is optional, needs the Unsloth app too, downloads 34 GB and keeps as much:
+
+```bash
+uv run python -m helo.reading.strata.install
+```
+
 The quickest look needs no database. The workbench is the tool Helo is tested with, not the app itself, and comes with 20 invented letters in three languages:
 
 ```bash
