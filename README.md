@@ -9,6 +9,7 @@
   <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab?style=flat-square&logo=python&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/react-19-61dafb?style=flat-square&logo=react&logoColor=black">
   <img alt="PostgreSQL 15 or later" src="https://img.shields.io/badge/postgresql-15%2B-4169e1?style=flat-square&logo=postgresql&logoColor=white">
+  <img alt="Licence: AGPL 3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-6e7bd9?style=flat-square">
 </p>
 
 <p align="center">
@@ -218,10 +219,16 @@ Read [AGENTS.md](AGENTS.md) first. Its rules apply to people and AI tools alike.
 > [!IMPORTANT]
 > **Never add a real document** to this repository or to an issue: no letters, photos, extracted text, screenshots or logs that quote them. Use invented ones.
 
+The rules for contributing code are not settled yet ([Q22](docs/open-questions.md)), so please open an issue before you write any.
+
 A change to a deadline rule needs a link to the law, tests for weekends, holidays and month ends, and an entry in [German letters](docs/german-letters.md).
 
 If you find a security problem, please report it privately to the owner instead of opening a public issue.
 
 ## Licence
 
-No licence has been chosen yet. The code is public to read, but until a licence is added, no permission to use, copy or redistribute it is given.
+Copyright © 2026 Ahmed Nagy. Helo is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only).
+
+You may use, study, change and share it. If you pass on a changed version, or let others use one over a network, you must offer them its source code under the same licence. Helo comes without any warranty.
+
+The models, programs and packages Helo uses have licences of their own.

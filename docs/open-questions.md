@@ -23,6 +23,7 @@ What we don't know, and what could go wrong. Disagreement is welcome here. When 
 - **Q20** Helo's code writes its notes in English only: why a date is uncertain, how it was counted, and why a letter could not be read. The family app shows them marked as English beside German or Arabic words. Should code write them in all three languages, like the deadline sentences, or should the app translate fixed phrases?
 - **Q21** Which models are candidates for Arabic, and which embedding model reads German, English and Arabic well enough? Each needs a comparison on the same letters, so that Helo can suggest a good one ([D58](decisions.md)).
 - **Q8** How do photos get from the phone to a machine at home securely, including when away? In the first version: in the home Wi-Fi only ([D50](decisions.md)). Away from home is open.
+- **Q22** Under which terms are code contributions accepted? Helo is under the AGPL ([D85](decisions.md)). Offering it under other terms later needs the agreement of everyone who contributed. Decide before the first contribution is merged.
 
 ### Before Phase 4
 

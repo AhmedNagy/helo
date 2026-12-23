@@ -1,6 +1,7 @@
 {
   "name": "helo-web",
   "private": true,
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
   "description": "The family app of Helo. Built with Vite into dist/, which `helo serve` serves.",

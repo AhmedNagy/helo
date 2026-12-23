@@ -3,6 +3,8 @@ name = "helo"
 version = "0.1.0"
 description = "Helps families understand their paperwork and act on it in time"
 requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 dependencies = [
   "argon2-cffi>=23.1",
   "cryptography>=44",
