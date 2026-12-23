@@ -3,7 +3,7 @@ import { ar } from "./i18n/ar";
 import { de } from "./i18n/de";
 import { en } from "./i18n/en";
 import { words } from "./i18n";
-import { addDays, byMonth, family, nextDate, plan, standsOut, status } from "./logic";
+import { addDays, byMonth, family, loginFrom, nextDate, plan, standsOut, status } from "./logic";
 import type { DateSummary, Summary } from "./types";
 
 const due = (action: string, date: string | null, answer: string | null = null): DateSummary =>
@@ -150,5 +150,11 @@ describe("the months of the questions page", () => {
     expect(month("next", "2026-12-20")).toEqual(["2027-01-01", "2027-01-31"]);
     expect(month("next", "2028-01-31")).toEqual(["2028-02-01", "2028-02-29"]);
     expect(month("", "2026-12-20")).toEqual(["", ""]);
+  });
+});
+
+describe("a suggested sign-in name", () => {
+  it("is the first name in plain letters, and empty where there are none", () => {
+    expect(["Jörg Müller", " Zoé ", "Anne-Marie", "لينا", ".x", ""].map(loginFrom)).toEqual(["joerg", "zoe", "anne-marie", "", "x", ""]);
   });
 });

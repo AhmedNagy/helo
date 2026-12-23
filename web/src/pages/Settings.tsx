@@ -51,7 +51,7 @@ export function Settings() {
           <p className="small muted">{t.setup.explainHelp}</p>
         </Fold>
         <Reminders />
-        <People />
+        <People me={me} />
         <Account me={me} />
         <YourData me={me} />
       </div>

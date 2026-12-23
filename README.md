@@ -118,6 +118,12 @@ On the German samples, all 48 basic details (sender, type, dates, amounts) are r
 
 You need a Mac with Apple silicon and **macOS 26** or later, Apple's command line tools and [uv](https://docs.astral.sh/uv/). Helo reads with **Qwen4 35B**, installed with the [Unsloth](https://unsloth.ai) app as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory.
 
+Get the code, and run every command below in its folder:
+
+```bash
+git clone https://github.com/AhmedNagy/helo.git && cd helo
+```
+
 The same model reads more than twice as fast through [Strata](https://github.com/Niko1221/strata). This is optional, needs the Unsloth app too, downloads 34 GB and keeps as much:
 
 ```bash
@@ -152,32 +158,38 @@ cd web && npm install && npm run build && cd ..
 uv run helo serve --as demo
 ```
 
-Open [localhost:8400](http://localhost:8400). You are in the Demo household, filled with the invented letters, on this computer only.
+Open [localhost:8400](http://localhost:8400). You are in the Demo household, filled with the invented letters, on this computer only. Helo first reads all 20 of them, one after the other. On an M1 Max that took about 10 minutes with Strata and 23 without.
 
-<details>
-<summary><b>Running it for your own household</b></summary>
+### Your own household
 
-<br>
+A **household** is one family with its letters. People who sign in to another household never see them, even when both use the same Helo.
 
-Set a password for the user that `helo setup` created, then start Helo for the phones in your home network:
-
-```bash
-uv run helo user password YOUR-NAME
-```
+**1. Start Helo.** The first time, it makes its own database:
 
 ```bash
 uv run helo serve --network
 ```
 
-The terminal shows the address, such as `https://your-mac.local:8400`, and a QR code. The first time, each phone opens that code's page and installs Helo's own certificate, which can vouch only for addresses in a home network. Without `--network`, Helo answers this computer only.
+`--network` is for the phones in your home network. Without it, Helo answers this computer only.
 
-- `uv run helo user add NAME --name "Their name"` adds a family member.
-- `uv run helo backup --to FOLDER` makes an encrypted backup, and `uv run helo backup --check FILE` proves that it restores.
-- `uv run helo service install --network --backup-to FOLDER` keeps Helo running after a restart and backs up every night.
+**2. Set it up in the browser.** Open the address the terminal shows, on the same computer. Helo asks for the language, a name for the household, your name and a password. Other devices cannot do this step, so nobody else can take over your Helo.
 
-Remember the warning above: Helo is not yet reliable enough to be trusted with real deadlines.
+**3. Add your family** under *Settings*, *People in the household*. Choose *Let them sign in* for those who should use Helo themselves. Children, for example, can have letters without signing in.
 
-</details>
+**4. Connect the phones.** The terminal also shows a QR code. The first time, each phone opens that code's page and installs Helo's own certificate, which can vouch only for addresses in a home network.
+
+You manage the household, so you can also set a new password for somebody who forgot theirs, or stop a sign-in. If you forget your own, use the terminal:
+
+| To | Run |
+|---|---|
+| Set a new password, which also signs the person out everywhere | `uv run helo user password NAME` |
+| Add another household to the same Helo | `uv run helo household add "Other family" --login kim --person "Kim" --language de`, then `uv run helo user password kim` |
+| Make an encrypted backup | `uv run helo backup --to FOLDER` |
+| Prove that a backup restores | `uv run helo backup --check FILE` |
+| Keep Helo running after a restart, with a backup every night | `uv run helo service install --network --backup-to FOLDER` |
+| See what is there and what is waiting | `uv run helo status` |
+
+Remember the warning at the top: Helo is not yet reliable enough to be trusted with real deadlines.
 
 ## Develop
 

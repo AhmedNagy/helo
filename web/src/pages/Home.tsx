@@ -5,7 +5,7 @@ import { useWords } from "../i18n";
 import { family, isoToday, name, plan, status, TONE, when, type Task } from "../logic";
 import type { Summary } from "../types";
 import { Band, DateState, Fold, Icon, Leaf, Left, Mark, Notice, Old, Peek, Spinner, Text, Tile, useTitle, Waiting } from "../ui";
-import { useAmounts, useOverview } from "../queries";
+import { useAmounts, useMe, useOverview } from "../queries";
 import { PersonTag, useWho, WhoFilter, type Who } from "../who";
 import { CalendarHint, CalendarWarnings } from "./Reminders";
 
@@ -16,6 +16,7 @@ export function Home() {
   const { t } = useWords();
   const { data, error, refetch } = useOverview();
   const who = useWho();
+  const manages = useMe().data?.user.is_admin;
   const amounts = useAmounts();
   const amountOf = (x: Task) => (x.deadline.action === "pay" ? amounts(x.letter.id) : undefined);
   useTitle(data?.documents.length ? t.home.next : t.home.welcomeTitle);
@@ -27,7 +28,7 @@ export function Home() {
         <Band>
           <h1>{t.home.welcomeTitle}</h1>
           <p>{t.home.welcome}</p>
-          <div><Link className="button main big" to="/add"><Icon name="camera" />{t.home.addFirst}</Link></div>
+          <div className="row"><Link className="button main big" to="/add"><Icon name="camera" />{t.home.addFirst}</Link>{manages ? <Link className="button big" to="/settings#people">{t.home.addFamily}</Link> : null}</div>
         </Band>
         {missing}
         <ol className="steps">

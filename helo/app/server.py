@@ -31,7 +31,7 @@ from helo.reading.models import Reader, usual_reader
 from helo.reading.pages import load_pages
 from helo.reading.pipeline import PIPELINE_VERSION
 
-from . import ask, bank, calendar, mail, queue, store
+from . import ask, bank, calendar, mail, members, queue, store
 from .export import export
 from .auth import Auth, Person, TooMany, device_name, token_hash
 from .cache import Cache
@@ -111,7 +111,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         if size > MAX_REQUEST:
             return JSONResponse({"detail": "These files are too large together. Add them in several letters."}, 413)
         # Nobody signed in: refused before an upload is read. Whether a cookie is genuine is checked afterwards.
-        if (not acting_as and request.method != "GET" and request.url.path.startswith("/api/") and request.url.path != "/api/sign-in"
+        if (not acting_as and request.method != "GET" and request.url.path.startswith("/api/") and request.url.path not in ("/api/sign-in", "/api/setup")
                 and not request.cookies.get(cookie)):
             return JSONResponse({"detail": "Please sign in."}, 401)
         response = await call_next(request)
@@ -148,6 +148,29 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             raise store.Refused("Please sign in.", "sign_in", status=401)
         return person
 
+    # --- The first setup (D82) --------------------------------------------------------------------------------------
+
+    def at_this_computer(request: Request) -> bool:
+        """Whoever comes first manages the first household, so it must be somebody at Helo's own computer."""
+        return client(request) in ("127.0.0.1", "::1", *hosts)
+
+    @app.get("/api/setup")
+    def setup_state(request: Request):
+        return {"needed": not acting_as and members.setup_needed(db), "here": at_this_computer(request)}
+
+    @app.post("/api/setup")
+    async def setup(request: Request):
+        if acting_as:
+            raise store.Refused("This computer is already signed in.", "already_signed_in")
+        if not at_this_computer(request):
+            raise store.Refused("Set up Helo on the computer it runs on.", "setup_elsewhere", status=403)
+        body = await request.json()
+        password = str(body.get("password") or "")
+        login = members.first_setup(db, household=body.get("household"), name=body.get("name"), login=body.get("login"),
+                                    password=password, language=body.get("language"))
+        log.info("The first household was set up in the browser")
+        return signed_in(request, login, password)
+
     # --- Signing in -------------------------------------------------------------------------------------------------
 
     @app.post("/api/sign-in")
@@ -155,8 +178,10 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
         if acting_as:
             raise store.Refused("This computer is already signed in.", "already_signed_in")
         body = await request.json()
-        token, person = auth.sign_in(str(body.get("login") or ""), str(body.get("password") or ""), address=client(request),
-                                     device=device_name(request.headers.get("user-agent", "")))
+        return signed_in(request, str(body.get("login") or ""), str(body.get("password") or ""))
+
+    def signed_in(request: Request, login: str, password: str) -> JSONResponse:
+        token, person = auth.sign_in(login, password, address=client(request), device=device_name(request.headers.get("user-agent", "")))
         response = JSONResponse({"name": person.name})
         response.set_cookie(cookie, token, max_age=365 * 86400, path="/", secure=secure, httponly=True, samesite="strict")
         return response
@@ -243,6 +268,40 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             store.remove_person(conn, id, person.user)
         return {"ok": True}
 
+    # --- Who of them may sign in. For the people who manage the household (D82) ------------------------------------------
+
+    @app.get("/api/sign-ins")
+    def sign_ins(person: Person = Depends(who)):
+        with db.household(person.household) as conn:
+            admin_only(conn, person)
+            return [s | {"you": s["id"] == person.user} for s in members.sign_ins(conn)]
+
+    @app.post("/api/sign-ins")
+    async def add_sign_in(request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            admin_only(conn, person)
+            return members.add(conn, person.user, person=body.get("person"), login=body.get("login"), password=body.get("password"),
+                               language=body.get("language"))
+
+    @app.put("/api/sign-ins/{id}/password")
+    async def new_password(id: str, request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        with db.household(person.household) as conn:
+            admin_only(conn, person)
+            members.set_password(conn, person.user, id, body.get("password"))
+        return {"ok": True}
+
+    @app.patch("/api/sign-ins/{id}")
+    async def change_sign_in(id: str, request: Request, person: Person = Depends(who)):
+        body = await request.json()
+        if not isinstance(body.get("stopped"), bool):
+            raise store.Refused("This cannot be changed.", "cannot_change")
+        with db.household(person.household) as conn:
+            admin_only(conn, person)
+            members.stop(conn, person.user, id, body["stopped"])
+        return {"ok": True}
+
     # --- Letters ---------------------------------------------------------------------------------------------------
 
     @app.get("/api/documents")
@@ -320,7 +379,7 @@ def create_app(db: Database, cache: Cache, *, port: int, hosts: tuple[str, ...] 
             first, last = store._day(start or None, "first", past=False), store._day(end or None, "last", past=False)
             if first and last and first > last:
                 raise store.Refused("The first day comes after the last day.", "period_reversed")
-            who_for = store._person(conn, person_id or None)
+            who_for = store.person_id(conn, person_id or None)
             letters = store.documents(conn, usual_reader(), (PIPELINE_VERSION, PROMPT_VERSION))
             return ask.to_pay(conn, letters, usual_reader(), start=first, end=last, person=who_for)
 

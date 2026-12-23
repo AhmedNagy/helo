@@ -113,6 +113,7 @@ flowchart TB
 | Moving letters | `helo/app/importer.py` | Copies the letters of “My letters” from the private folder, with readings and confirmed dates. Changes nothing there |
 | Interface | `web/` | React screens: sign-in, what to do next, all letters with search, adding a letter with the camera, one letter with its pages, questions, and settings. The first two can show one person's letters. Words in German, English and Arabic, right to left for Arabic. A web app manifest lets phones add it to the home screen; nothing is kept on the phone ([D63](decisions.md)) |
 | Signing in | `helo/app/auth.py`, `migrations/0002_login.sql` | Passwords, sessions, limits on wrong tries ([D60](decisions.md)) |
+| First setup and family | `helo/app/members.py`, `migrations/0008_first_setup.sql` | The first household in the browser, and who else can sign in ([D82](decisions.md)) |
 | Certificates | `helo/app/tls.py`, `setup_page.py` | Helo's own certificate authority and the page phones install it from ([D59](decisions.md)) |
 | Command | `helo/app/cli.py` | `helo setup`, `serve`, `worker`, `import-letters`, `household`, `user`, `status` |
 
@@ -173,7 +174,7 @@ Rule 9 is kept by the database, so that a bug in Helo cannot show one family's l
 - **Two roles.** `helo_owner` owns the tables and cannot log in. Helo connects as `helo_app`, which is no superuser and may not bypass row security. Helo refuses to start with a role that could.
 - **One household per transaction.** `Database.household(id)` opens a transaction and names the household in it. Every table has a policy that shows and accepts only rows of that household. Without a household, a connection sees nothing.
 - **Links stay inside.** A letter's files, readings, answers and jobs point to it with the household repeated in the key, so no record can point into another household.
-- **Looking across households.** Only five functions do. `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped. For signing in, `sign_in_lookup()` returns the one person with a given sign-in name, and `session_of()` the person a session belongs to. For calendars, `calendar_of()` returns the calendar a secret address belongs to.
+- **Looking across households.** Only seven functions do. `setup_needed()` says whether nobody can sign in yet, and `first_household()` makes the first household while that is so. `claim_job()` returns the number and household of the next job and nothing else, and `recover_jobs()` puts back jobs whose worker stopped. For signing in, `sign_in_lookup()` returns the one person with a given sign-in name, and `session_of()` the person a session belongs to. For calendars, `calendar_of()` returns the calendar a secret address belongs to.
 - **What must not change, cannot.** Helo has no right to change original files or readings (R3, rule 6), or to change or delete the history of changes and the access log (R21).
 - **Same letter in two households** is no duplicate. Neither household may learn that the other has it.
 
@@ -186,6 +187,7 @@ Tests in `tests/test_database.py` try each of these against a real PostgreSQL.
 - **Encryption** ([D59](decisions.md)). `helo serve --network` makes, once, a certificate authority in the data folder (`tls/`, key readable by this user only). It may only vouch for names ending in `.local`, for `localhost` and for private addresses, and says so in a critical part of the certificate. With it Helo signs a certificate for this computer's Bonjour name, such as `your-mac.local`, and its address in the home network, and makes a new one when the address changes or a month is left.
 - **The setup page** on the next port (8401) is the only unencrypted one. It offers the authority's certificate, its fingerprint to compare with the terminal, and the steps for iPhone and Android in three languages. Everything else asked there is sent to the encrypted address.
 - **On this computer alone**, `helo serve --as NAME` acts for one person without signing in, for development ([D56](decisions.md)). With `--network` it is refused.
+- **The first setup** (`GET` and `POST /api/setup`) is the only change besides signing in that needs no session. The server takes it only from its own addresses, never from a header, and the database function locks the table, so two setups at once make one household. Behind a container or proxy every visitor would look the same: Helo then needs another proof, such as a code shown in the terminal.
 - **Signing in, out, wrong tries, password changes, opening and downloading a letter** are written to the access log.
 
 ### Calendar reminders

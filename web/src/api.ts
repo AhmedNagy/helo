@@ -1,6 +1,6 @@
 // The one way to talk to Helo's server. Every change carries X-Helo, which other websites cannot send.
 import type { Lang } from "./i18n";
-import type { Calendar, Device, Found, Letter, Me, AskedQuestion, Overview, Person, Sender, ToPay } from "./types";
+import type { Calendar, Device, Found, Letter, Me, AskedQuestion, Overview, Person, Sender, SignIn, ToPay } from "./types";
 
 /** Sent when the server says nobody is signed in, so the app shows the sign-in screen. */
 export const SIGNED_OUT = "helo:signed-out";
@@ -61,6 +61,13 @@ function upload<T>(path: string, form: FormData, progress?: (part: number) => vo
 
 export const api = {
   signIn: (login: string, password: string) => call<{ name: string }>("/sign-in", { method: "POST", json: { login, password } }),
+  setupState: () => call<{ needed: boolean; here: boolean }>("/setup"),
+  firstSetup: (entries: { household: string; name: string; login: string; password: string; language: Lang }) =>
+    call<{ name: string }>("/setup", { method: "POST", json: entries }),
+  signIns: () => call<SignIn[]>("/sign-ins"),
+  addSignIn: (entries: { person: string; login: string; password: string; language: Lang }) => call<{ id: string }>("/sign-ins", { method: "POST", json: entries }),
+  signInPassword: (id: string, password: string) => call<{ ok: true }>(`/sign-ins/${encodeURIComponent(id)}/password`, { method: "PUT", json: { password } }),
+  stopSignIn: (id: string, stopped: boolean) => call<{ ok: true }>(`/sign-ins/${encodeURIComponent(id)}`, { method: "PATCH", json: { stopped } }),
   signOut: () => call<{ ok: true }>("/sign-out", { method: "POST" }),
   devices: () => call<Device[]>("/me/devices"),
   forgetDevice: (id: string) => call<{ ok: true }>(`/me/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),

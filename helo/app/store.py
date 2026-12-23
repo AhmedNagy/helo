@@ -109,7 +109,7 @@ def add_document(conn: psycopg.Connection, uploads: list[Upload], *, language: s
     if language not in LANGUAGES:
         raise Refused("Choose the language of the letter.", "letter_language")
     arrived, served = _day(arrival_date, "arrival"), _day(served_date, "envelope")
-    person = _person(conn, concerns)
+    person = person_id(conn, concerns)
     old = document(conn, replaces)["id"] if replaces else None
     print_ = fingerprint([u.content for u in uploads])
     try:
@@ -156,7 +156,7 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
             raise Refused("Say whether you are done with this letter.", "done_yes_no")
         new["done"] = change["done"]
     if "concerns" in change:
-        new["concerns"] = _person(conn, change["concerns"])
+        new["concerns"] = person_id(conn, change["concerns"])
     changed = {k for k, v in new.items() if v != now[k]}
     for k in sorted(changed):
         conn.execute("INSERT INTO changes (document_id, field, old_value, new_value, user_id) VALUES (%s, %s, %s, %s, %s)",
@@ -170,7 +170,7 @@ def change_document(conn: psycopg.Connection, id: UUID | str, change: dict, user
     return changed
 
 
-def _person(conn: psycopg.Connection, value) -> UUID | None:
+def person_id(conn: psycopg.Connection, value) -> UUID | None:
     """A person of this household, or nobody."""
     if value in (None, ""):
         return None
@@ -188,7 +188,7 @@ def people(conn: psycopg.Connection) -> list[dict]:
                              FROM people p ORDER BY p.created_at""").fetchall()
 
 
-def _name(value) -> str:
+def person_name(value) -> str:
     name = str(value or "").strip()
     if not 1 <= len(name) <= 120:
         raise Refused("Give the person a name.", "person_name")
@@ -198,20 +198,25 @@ def _name(value) -> str:
 def add_person(conn: psycopg.Connection, name, user: UUID | None = None) -> dict:
     if conn.execute("SELECT count(*) AS n FROM people").fetchone()["n"] >= 30:
         raise Refused("A household can have at most 30 people.", "too_many_people")
-    row = conn.execute("INSERT INTO people (name) VALUES (%s) RETURNING id, name", [_name(name)]).fetchone()
+    row = conn.execute("INSERT INTO people (name) VALUES (%s) RETURNING id, name", [person_name(name)]).fetchone()
     log(conn, "person.add", user=user)
     return row
 
 
 def rename_person(conn: psycopg.Connection, id, name, user: UUID | None = None) -> None:
-    if not conn.execute("UPDATE people SET name = %s WHERE id = %s", [_name(name), _person(conn, id)]).rowcount:
+    id, name = person_id(conn, id), person_name(name)
+    if not conn.execute("UPDATE people SET name = %s WHERE id = %s", [name, id]).rowcount:
         raise NotFound("This person is not part of the household.", "person_unknown")
+    conn.execute("UPDATE users SET name = %s WHERE person_id = %s", [name, id])  # the same person, if they sign in
     log(conn, "person.change", user=user)
 
 
 def remove_person(conn: psycopg.Connection, id, user: UUID | None = None) -> None:
     """Their letters stay, concerning nobody in particular."""
-    conn.execute("DELETE FROM people WHERE id = %s", [_person(conn, id)])
+    id = person_id(conn, id)
+    if conn.execute("SELECT 1 FROM users WHERE person_id = %s AND disabled_at IS NULL", [id]).fetchone():
+        raise Refused("This person can sign in. Stop that first.", "person_signs_in", status=409)
+    conn.execute("DELETE FROM people WHERE id = %s", [id])
     log(conn, "person.remove", user=user)
 
 
@@ -417,7 +422,7 @@ def add_calendar(conn: psycopg.Connection, user: UUID, name, token_hash: str, pe
     if conn.execute("SELECT count(*) AS n FROM calendars WHERE user_id = %s", [user]).fetchone()["n"] >= 10:
         raise Refused("You have ten calendars already. Remove one first.", "too_many_calendars")
     row = conn.execute("INSERT INTO calendars (user_id, name, person_id, token_hash) VALUES (%s, %s, %s, %s) RETURNING id",
-                       [user, name, _person(conn, person), token_hash]).fetchone()
+                       [user, name, person_id(conn, person), token_hash]).fetchone()
     log(conn, "calendar.add", user=user)
     return row
 

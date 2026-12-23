@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from uuid import UUID
 
 import psycopg
@@ -10,7 +9,7 @@ from psycopg.rows import dict_row
 
 from helo.db import OWNER, DatabaseError, admin_url
 
-_LOGIN = re.compile(r"[a-z0-9][a-z0-9._@-]{0,253}")
+from .members import LOGIN as _LOGIN
 
 
 def _connect(url: str | None) -> psycopg.Connection:

@@ -132,3 +132,10 @@ const MONTH = "Jan(?:uary|uar)?|Feb(?:ruary|ruar)?|March|März|Apr(?:il)?|May|Ma
 const STANDS_OUT = new RegExp(String.raw`((?:€\s?${NUMBER})|(?:${NUMBER}\s?(?:€|EUR\b|[Ee]uros?\b|يورو))|(?:\b\d{1,2}\.?\s(?:${MONTH})\s\d{4})|(?:\b\d{1,2}\.\d{1,2}\.\d{4}))`, "g");
 /** A text cut at its sums and dates, which stand at the odd places. Only for showing them stronger: nothing is read from this. */
 export const standsOut = (text: string): string[] => text.split(STANDS_OUT);
+
+/** A sign-in name to start from: "Jörg Müller" becomes "joerg". Empty for a name without Latin letters: the person types one. */
+export function loginFrom(name: string): string {
+  const german: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
+  const first = name.trim().toLowerCase().split(/\s+/)[0] ?? "";
+  return first.replace(/[äöüß]/g, (c) => german[c]!).normalize("NFD").replace(/[^a-z0-9._-]/g, "").replace(/^[._-]+/, "").slice(0, 40);
+}

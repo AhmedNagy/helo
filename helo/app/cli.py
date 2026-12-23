@@ -1,8 +1,9 @@
 """The `helo` command: set up the database, run the family app, move letters over.
 
-    helo setup              once: database, tables and the first household
-    helo user password NAME give a person a password
-    helo serve              the family app on this computer, with the worker that reads letters
+    helo serve              the family app on this computer, with the worker that reads letters. The first time it makes
+                            the database, and the browser asks for the household and its first person
+    helo user password NAME give a person a new password
+    helo setup              only the database and tables, or a first household without the browser
     helo serve --network    also for phones in the home Wi-Fi, encrypted
     helo import-letters     move the letters of “My letters” from the workbench
     helo backup             an encrypted copy of everything, and helo backup --check FILE to prove it restores
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import logging
+import os
 import socket
 import sys
 import threading
@@ -32,9 +34,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="helo", description="Helo, the family app.")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    setup = commands.add_parser("setup", help="Create the database and tables, and a first household if there is none.")
-    setup.add_argument("--household", default="Home", help="name of the first household")
-    setup.add_argument("--login", default=getpass.getuser().lower(), help="sign-in name of its first person")
+    setup = commands.add_parser("setup", help="Create the database and tables. With --household or --login also the first household; "
+                                              "without them it is made in the browser.")
+    setup.add_argument("--household", help="name of the first household")
+    setup.add_argument("--login", help="sign-in name of its first person")
     setup.add_argument("--name", default=None, help="name of its first person")
     setup.add_argument("--language", default="en", choices=("de", "en", "ar"))
 
@@ -106,10 +109,11 @@ def main(argv: list[str] | None = None) -> int:
 def _setup(args) -> None:
     for line in migrations.setup():
         print(line)
-    if not admin.households():
-        household, _ = admin.create_household(args.household, args.login, args.name or args.login, args.language)
-        print(f"Created the household {args.household}, with {args.login} as its first person")
-        print(f"Give {args.login} a password: helo user password {args.login}")
+    if (args.household or args.login) and not admin.households():
+        name, login = args.household or "Home", args.login or getpass.getuser().lower()
+        admin.create_household(name, login, args.name or login, args.language)
+        print(f"Created the household {name}, with {login} as its first person")
+        print(f"Give {login} a password: helo user password {login}")
     print("Then start the app: helo serve, or helo serve --network for phones at home")
 
 
@@ -163,6 +167,15 @@ def _listen(address: str, port: int) -> socket.socket:
     return s
 
 
+def _prepare() -> None:
+    """A new installation needs no other command: the database and tables are made, or brought up to date, before Helo starts.
+    Where Helo was only given its own limited connection, somebody else looks after the tables."""
+    if os.environ.get("HELO_DATABASE") and not os.environ.get("HELO_DATABASE_ADMIN"):
+        return
+    for line in migrations.setup():
+        print(line)
+
+
 def _serve(args) -> None:
     import asyncio
 
@@ -174,6 +187,7 @@ def _serve(args) -> None:
     from .setup_page import create_setup
     from .tls import Certificates, local_name
 
+    _prepare()
     acting = None
     if args.as_:
         if args.network:

@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, SIGNED_OUT } from "./api";
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigationType } from "react-router";
-import { browserLang, useWords, WordsProvider } from "./i18n";
+import { browserLang, useWords, WordsProvider, type Lang } from "./i18n";
 import { AddLetter } from "./pages/AddLetter";
+import { FirstSetup } from "./pages/FirstSetup";
 import { Home } from "./pages/Home";
 import { LetterPage } from "./pages/Letter";
 import { Letters } from "./pages/Letters";
@@ -11,8 +12,8 @@ import { AskPage } from "./pages/Ask";
 import { SearchPage } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
-import { useMe } from "./queries";
-import { Icon, ToastProvider } from "./ui";
+import { useMe, useSetupState } from "./queries";
+import { Icon, Loading, ToastProvider } from "./ui";
 
 export function makeClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } });
@@ -31,6 +32,7 @@ export function App({ client = makeClient() }: { client?: QueryClient }) {
 function Language() {
   const { data: me, error } = useMe();
   const client = useQueryClient();
+  const [chosen, speak] = useState<Lang>(browserLang);  // before signing in
   useEffect(() => {
     // A session can end anywhere: signed out on another device, or unused for 90 days.
     // Asking who is signed in is refused then too. That refusal must not ask again, or it would never end.
@@ -40,9 +42,9 @@ function Language() {
   }, [client]);
   const signedOut = error instanceof ApiError && error.status === 401;
   return (
-    <WordsProvider lang={me?.user.language ?? browserLang()}>
+    <WordsProvider lang={me?.user.language ?? chosen}>
       <ToastProvider>
-        <Layout signedOut={signedOut} />
+        <Layout signedOut={signedOut} speak={speak} />
       </ToastProvider>
     </WordsProvider>
   );
@@ -60,7 +62,14 @@ const PLACES = [
 /** How far down each visited screen was, so that going back finds the same letter again. */
 const places = new Map<string, number>();
 
-function Layout({ signedOut }: { signedOut: boolean }) {
+/** Nobody is signed in: a new Helo is set up first. If that cannot be found out, signing in is offered. */
+function Entrance({ speak }: { speak: (lang: Lang) => void }) {
+  const { data, isPending } = useSetupState();
+  if (isPending) return <Loading />;
+  return data?.needed ? <FirstSetup here={data.here} speak={speak} /> : <SignIn />;
+}
+
+function Layout({ signedOut, speak }: { signedOut: boolean; speak: (lang: Lang) => void }) {
   const { t } = useWords();
   const main = useRef<HTMLElement>(null);
   const { pathname, key } = useLocation();
@@ -97,7 +106,7 @@ function Layout({ signedOut }: { signedOut: boolean }) {
         )}
       </header>
       <main id="main" ref={main} tabIndex={-1} className={wide ? "wide" : undefined}>
-        {signedOut ? <SignIn /> : <Routes>
+        {signedOut ? <Entrance speak={speak} /> : <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/letters" element={<Letters />} />
           <Route path="/letters/:id" element={<LetterPage />} />

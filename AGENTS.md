@@ -63,7 +63,8 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Read with another model than Helo's usual one | `HELO_READER=unsloth/Qwen4-35B-A3B-MLX-4bit` before a command. `uv run helo-eval readers` lists them |
 | Read pages with another text recognition | `HELO_TEXT_RECOGNITION=paddleocr` or `apple` before a command |
 | Rebuild the invented samples | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
-| Set up the family app's database | `uv run helo setup` (needs Postgres.app) |
+| Set up the family app's database | `uv run helo setup` (needs Postgres.app). `helo serve` does it too |
+| Run the database tests against another PostgreSQL | `HELO_TEST_DATABASE_ADMIN=postgresql://localhost:PORT/postgres` before `uv run pytest` |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
 | Run the family app with the Demo household | `uv run helo serve --as demo` after `npm run build` in `web/`. This computer only, without signing in |
 | Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173. With `HELO_SERVER=http://localhost:8410` it uses a Helo started with `--port 8410`, so that a running one with real letters is left alone |

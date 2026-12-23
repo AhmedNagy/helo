@@ -434,6 +434,7 @@ dialog.viewer { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100d
 .sign-in .field { max-width: none; }
 .sign-in .big { width: 100%; }
 .devices li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.devices li > div:first-child:not(.row) { flex: 1 1 11rem; }
 .devices li:first-child { border-top: 0; padding-top: 0; }
 .address { width: 100%; font-size: .9rem; }
 

@@ -17,6 +17,12 @@ export const useLetter = (id: string, enabled = true) =>
 
 export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });
 
+/** Only for whoever manages the household; the server refuses anybody else. */
+export const useSignIns = (manages: boolean) => useQuery({ queryKey: ["sign-ins"], queryFn: api.signIns, enabled: manages, staleTime: 60_000 });
+
+/** Asked only when nobody is signed in: whether this Helo is new. */
+export const useSetupState = () => useQuery({ queryKey: ["first-setup"], queryFn: api.setupState });
+
 export const useCalendars = () => useQuery({ queryKey: ["calendars"], queryFn: api.calendars });
 
 /** The one amount an open letter asks for, if code could confirm it (D71). */

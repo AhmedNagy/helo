@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, makeClient } from "./App";
 import { addDays, isoToday } from "./logic";
-import type { Letter, Me, Overview, Person, Summary, ToPay } from "./types";
+import type { Letter, Me, Overview, Person, SignIn, Summary, ToPay } from "./types";
 
 const ME: Me = { household: "Home", user: { name: "Sam", language: "en", explain_in: ["en"], is_admin: true }, model_ready: true, signed_in: true,
   versions: { pipeline: "14", prompt: "1" }, actions: { pay: "pay (zahlen)" } };
@@ -47,6 +47,8 @@ let overview: Overview;
 let people: Person[];
 let uploaded: FormData | null;
 let signedIn: boolean;
+let setup: { needed: boolean; here: boolean };
+let signIns: SignIn[];
 let changes: boolean;
 let sent: { url: string; method: string; body: unknown; helo: string | null }[];
 
@@ -55,6 +57,8 @@ beforeEach(() => {
   people = [];
   uploaded = null;
   signedIn = true;
+  setup = { needed: false, here: true };
+  signIns = [];
   changes = false;
   sent = [];
   // Uploads go through XMLHttpRequest, for their progress. This one answers like the server would.
@@ -81,7 +85,16 @@ beforeEach(() => {
       signedIn = body.password === "a long invented password";
       return signedIn ? reply({ name: "Sam" }) : reply({ detail: "The name or the password is not right." }, 400);
     }
+    if (url === "/api/setup" && method === "GET") return reply(setup);
+    if (url === "/api/setup") {
+      if (JSON.parse(String(init.body)).login === "taken") return reply({ detail: "x", code: "login_taken", params: { login: "taken" } }, 409);
+      signedIn = true;
+      setup.needed = false;
+      return reply({ name: "Sam" });
+    }
     if (!signedIn) return reply({ detail: "Please sign in." }, 401);
+    if (url === "/api/sign-ins" && method === "GET") return reply(signIns);
+    if (url.startsWith("/api/sign-ins")) return reply({ id: "u2", ok: true });
     if (url === "/api/me") return reply(ME);
     if (url === "/api/documents" && method === "GET") return reply(overview);
     if (url === "/api/people") return reply(people);
@@ -192,6 +205,63 @@ describe("the family app", () => {
     expect(await screen.findByRole("heading", { name: "Sign in to Helo" })).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 100));
     expect(sent.filter((r) => r.url === "/api/me").length).toBeLessThanOrEqual(2);
+  });
+
+  it("sets up a new Helo in the browser, in the language chosen there (D82)", async () => {
+    signedIn = false;
+    setup.needed = true;
+    const user = userEvent.setup();
+    show("/");
+    expect(await screen.findByRole("heading", { name: "Set up Helo" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Deutsch" }));
+    expect(screen.getByRole("heading", { name: "Helo einrichten" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "English" }));
+    await user.type(screen.getByLabelText("Name of the household"), "Our family");
+    await user.type(screen.getByLabelText("Your name"), "Jörg Müller");
+    expect(screen.getByLabelText("Sign-in name")).toHaveValue("joerg");
+    await user.clear(screen.getByLabelText("Sign-in name"));
+    await user.type(screen.getByLabelText("Sign-in name"), "taken");
+    await user.type(screen.getByLabelText("Password"), "a long invented password");
+    await user.type(screen.getByLabelText("Password once more"), "another");
+    await user.click(screen.getByRole("button", { name: "Set up Helo" }));
+    expect(screen.getByText("The two passwords differ.")).toBeInTheDocument();
+    expect(sent.some((r) => r.method === "POST")).toBe(false);
+    await user.clear(screen.getByLabelText("Password once more"));
+    await user.type(screen.getByLabelText("Password once more"), "a long invented password");
+    await user.click(screen.getByRole("button", { name: "Set up Helo" }));
+    expect(await screen.findByText("The sign-in name taken is taken. Choose another one.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Sign-in name"));
+    await user.type(screen.getByLabelText("Sign-in name"), "sam");
+    await user.click(screen.getByRole("button", { name: "Set up Helo" }));
+    expect(await screen.findByRole("heading", { name: "Understand your letters" })).toBeInTheDocument();
+    expect(sent.filter((r) => r.url === "/api/setup" && r.method === "POST").at(-1)!.body).toEqual(
+      { household: "Our family", name: "Jörg Müller", login: "sam", password: "a long invented password", language: "en" });
+  });
+
+  it("sends a phone to the computer when Helo is not set up yet", async () => {
+    signedIn = false;
+    setup = { needed: true, here: false };
+    show("/");
+    expect(await screen.findByRole("heading", { name: "Helo is not set up yet" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+
+  it("lets whoever manages the household decide who can sign in", async () => {
+    people = [{ id: "p1", name: "Sam", letters: 0 }, { id: "p2", name: "Lina", letters: 2 }, { id: "p3", name: "Max", letters: 0 }];
+    const person = { manages: false, stopped: false, has_password: true, you: false };
+    signIns = [{ ...person, id: "u1", login: "sam", name: "Sam", person: "p1", manages: true, you: true }, { ...person, id: "u3", login: "max", name: "Max", person: "p3" }];
+    const user = userEvent.setup();
+    show("/settings#people");
+    await user.click(await screen.findByRole("button", { name: "Let them sign in" }));
+    expect(screen.getByText("This is you. You sign in as sam")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sign-in name")).toHaveValue("lina");
+    await user.type(screen.getByLabelText("Password for Lina"), "a long invented password");
+    await user.click(screen.getByRole("button", { name: "Let them sign in" }));
+    await vi.waitFor(() => expect(sent.find((r) => r.url === "/api/sign-ins" && r.method === "POST")?.body).toEqual(
+      { person: "p2", login: "lina", password: "a long invented password", language: "en" }));
+    await user.click(screen.getByRole("button", { name: "Stop sign-in" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop sign-in" }));
+    await vi.waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.url).toBe("/api/sign-ins/u3"));
   });
 
   it("sends the pages in the order the person put them (R2)", async () => {

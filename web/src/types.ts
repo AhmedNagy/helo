@@ -182,6 +182,18 @@ export interface Person {
   letters: number;
 }
 
+/** How a person signs in, for whoever manages the household. */
+export interface SignIn {
+  id: string;
+  login: string;
+  name: string;
+  person: string | null;
+  manages: boolean;
+  stopped: boolean;
+  has_password: boolean;
+  you: boolean;
+}
+
 export interface Change {
   field: "title" | "arrival_date" | "served_date" | "done" | "answer" | "concerns";
   key: string;
