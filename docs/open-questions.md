@@ -14,7 +14,7 @@ What we don't know, and what could go wrong. Disagreement is welcome here. When 
 
 ### Before Phase 2
 
-- **Q5** Which letters caused them real trouble?
+- **Q5** Which letters caused families real trouble?
 - **Q6** Are local models good enough, or does the hosted version need a different one? First sign, from [invented letters only](evaluation.md#results): Qwen4 35B reads all three languages and explains better than the model built into macOS, and stays correct on a ten-page letter where the built-in model does not. It is several times slower and sometimes mixes other languages into Arabic. A native speaker has not judged it. On 142 invented and public test documents it read more reliably than Gemma 4 31B in a 4-bit copy ([comparison](evaluation.md#qwen-and-gemma-18-december-2026)).
 - **Q18** How can Arabic digits be read reliably? A second look at the picture by Qwen reads most of them, even Persian ones ([results](document-reading.md#what-the-second-look-changes)). Open: whether that holds for real photos, and what does it in versions that cannot run a large model.
 - **Q15** Which text recognition replaces Apple's outside a Mac? The hosted version and the PC need one ([D22](decisions.md)). Since 20 December 2026 PaddleOCR does, behind a switch ([D74](decisions.md)): as good as Apple's on German and English scans, weaker on photos, and not usable for Arabic yet, because its Arabic model loses most digits ([results](evaluation.md#text-recognition-20-december-2026)). Open: an Arabic engine that keeps digits, such as a newer PaddleOCR Arabic model or Tesseract for Arabic, compared the same way.

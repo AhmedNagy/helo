@@ -1,16 +1,15 @@
 """Moving “My letters” from the workbench into the database, with an invented letter in a temporary private folder."""
 
-from pathlib import Path
 
 import pytest
 
 from database import household
+from letter import PDF
 from evaluation.store import Store
 from helo.app import store
 from helo.app.cache import Cache
 from helo.app.importer import import_letters
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 pytestmark = pytest.mark.usefixtures("clean")
 
 

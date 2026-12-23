@@ -1,18 +1,17 @@
 """The database keeps households apart by itself (rule 9), and keeps what must not change unchanged (R3, R21, rule 6)."""
 
 from datetime import date, timedelta
-from pathlib import Path
 
 import psycopg
 import pytest
 from psycopg import errors
 
 from database import household
+from letter import PDF
 from helo.app import queue, store
 from helo.db import Database, DatabaseError
 from helo.db.migrate import migrate, migrations
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 pytestmark = pytest.mark.usefixtures("clean")
 
 

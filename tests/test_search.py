@@ -1,14 +1,13 @@
 """Search (R18): words in the letters' pages, names and senders, with filters, inside one household only."""
 
-from pathlib import Path
 
 import pytest
 
 from database import household
+from letter import PDF
 from helo.app import store
 from helo.reading.pages import Page
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 pytestmark = pytest.mark.usefixtures("clean")
 
 

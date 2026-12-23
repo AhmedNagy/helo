@@ -55,7 +55,7 @@ It does all of that **on your own computer**. No letter ever leaves the house.
   </tr>
 </table>
 
-<p align="center"><sub>Every letter shown is an invented sample from this repository. No real letter appears anywhere in it.</sub></p>
+<p align="center"><sub>Every letter shown is invented. No real letter appears anywhere in this repository.</sub></p>
 
 ## What it does
 
@@ -105,7 +105,7 @@ These rules come from [AGENTS.md](AGENTS.md), and tests hold the code to them:
 
 ## How well it reads
 
-Helo is measured on invented letters with known answers and on a growing set of public sample documents. The number that matters most is **how often Helo is wrong while sounding certain**.
+Helo is measured on 20 invented letters with known answers, which are not part of this repository, and on a growing set of public sample documents. The number that matters most is **how often Helo is wrong while sounding certain**.
 
 | On the invented samples | German | English | Arabic |
 |---|---|---|---|
@@ -130,37 +130,13 @@ The same model reads more than twice as fast through [Strata](https://github.com
 uv run python -m helo.reading.strata.install
 ```
 
-The quickest look needs no database. The workbench is the tool Helo is tested with, not the app itself, and comes with 20 invented letters in three languages:
-
-```bash
-uv run helo-eval workbench --demo
-```
-
-Then open [localhost:8321](http://localhost:8321) and see, step by step, what Helo reads. `--demo` makes sure it touches nothing but the invented samples.
-
-### The family app, with invented letters
-
-The family app also needs [PostgreSQL](https://www.postgresql.org) 15 or later with [pgvector](https://github.com/pgvector/pgvector) (on a Mac, [Postgres.app](https://postgresapp.com), which includes it) and [Node.js](https://nodejs.org) 22 or later.
-
-```bash
-uv run helo setup
-```
-
-```bash
-uv run helo import-letters --demo
-```
+The family app also needs [PostgreSQL](https://www.postgresql.org) 15 or later with [pgvector](https://github.com/pgvector/pgvector) (on a Mac, [Postgres.app](https://postgresapp.com), which includes it) and [Node.js](https://nodejs.org) 22 or later. With PostgreSQL running, build the interface once:
 
 ```bash
 cd web && npm install && npm run build && cd ..
 ```
 
-```bash
-uv run helo serve --as demo
-```
-
-Open [localhost:8400](http://localhost:8400). You are in the Demo household, filled with the invented letters, on this computer only. Helo first reads all 20 of them, one after the other. On an M1 Max that took about 10 minutes with Strata and 23 without.
-
-### Your own household
+### Set up your household
 
 A **household** is one family with its letters. People who sign in to another household never see them, even when both use the same Helo.
 
@@ -189,7 +165,9 @@ You manage the household, so you can also set a new password for somebody who fo
 | Keep Helo running after a restart, with a backup every night | `uv run helo service install --network --backup-to FOLDER` |
 | See what is there and what is waiting | `uv run helo status` |
 
-Remember the warning at the top: Helo is not yet reliable enough to be trusted with real deadlines.
+Remember the warning at the top: Helo is not yet reliable enough to be trusted with real deadlines. To look around first, add a letter you made up.
+
+The workbench, the tool Helo is tested with, opens with `uv run helo-eval workbench --demo` and needs no database.
 
 ## Develop
 
@@ -214,7 +192,6 @@ The database tests create a throwaway database in a local PostgreSQL and remove 
 | [`helo/app/`](helo/app), [`helo/db/`](helo/db) | The family app's server, worker and database |
 | [`web/`](web) | The family app's interface, in TypeScript and React |
 | [`evaluation/`](evaluation) | The workbench and the scoring of test letters |
-| [`samples/`](samples) | Invented letters with their correct answers |
 | [`docs/`](docs) | Product, requirements, architecture, decisions and results |
 
 ## Read more
@@ -239,7 +216,7 @@ The database tests create a throwaway database in a local PostgreSQL and remove 
 Read [AGENTS.md](AGENTS.md) first. Its rules apply to people and AI tools alike.
 
 > [!IMPORTANT]
-> **Never add a real document** to this repository or to an issue: no letters, photos, extracted text, screenshots or logs that quote them. Use invented samples, like the ones in [`samples/`](samples).
+> **Never add a real document** to this repository or to an issue: no letters, photos, extracted text, screenshots or logs that quote them. Use invented ones.
 
 A change to a deadline rule needs a link to the law, tests for weekends, holidays and month ends, and an entry in [German letters](docs/german-letters.md).
 

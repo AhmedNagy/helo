@@ -3,19 +3,17 @@
 import io
 from datetime import date
 from email.message import EmailMessage
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from database import household
+from letter import PDF
 from helo.app import mail, store
 from helo.app.auth import Person
 from helo.app.cache import Cache
 from helo.app.server import create_app
-
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 
 
 def picture(size: int) -> bytes:

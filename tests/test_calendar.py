@@ -1,7 +1,6 @@
 """Calendar reminders (R15-R17, D49, D64): the iCalendar file, and the secret address calendar apps fetch it from."""
 
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -9,12 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from database import household
+from letter import PDF
 from helo.app import admin, calendar, store
 from helo.app.auth import Person
 from helo.app.cache import Cache
 from helo.app.server import create_app
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 NOW = datetime(2027, 1, 10, 8, 0, tzinfo=timezone.utc)
 
 
@@ -91,7 +90,6 @@ def test_only_open_letters_with_a_date_and_the_confirmed_date_counts():
 
 
 # --- The address ----------------------------------------------------------------------------------------------------------------
-
 
 
 @pytest.fixture

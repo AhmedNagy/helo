@@ -3,12 +3,12 @@ rests on passages of the household's own letters, and nothing unchecked reaches 
 
 import logging
 from datetime import date
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from database import household
+from letter import PDF
 from helo.app import queue, questions, store
 from helo.app.auth import Person
 from helo.app.cache import Cache
@@ -17,7 +17,6 @@ from helo.app.worker import Worker
 from helo.reading.models import Reader, ReaderError
 from helo.reading.pages import Page
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 TODAY = date(2026, 12, 20)
 CURRENT = ("15", "1")
 TAX = "Einkommensteuer für 2025. Gegen diesen Bescheid ist der Einspruch gegeben. Die Frist beträgt einen Monat."

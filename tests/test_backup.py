@@ -3,18 +3,17 @@
 import io
 import os
 import time
-from pathlib import Path
 
 import psycopg
 import pytest
 
 from database import household
+from letter import PDF
 from helo.app import store
 from helo.db import Database, DatabaseError, backup as module
 from helo.db.backup import WrongPassphrase, seal, unseal
 
 PASSPHRASE = "an invented passphrase"
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 
 
 def sealed(data: bytes, passphrase: str = PASSPHRASE) -> bytes:

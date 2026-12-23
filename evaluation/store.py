@@ -1,7 +1,7 @@
 """Documents, answers and results as plain files. No database in Phase 1.
 
 Two places, never mixed:
-  samples/            invented letters in this repository, with results in .helo-work/
+  samples/            invented letters, kept out of the public repository, with results in .helo-work/
   HELO_PRIVATE_DIR    real documents and everything derived from them, outside this repository
 """
 

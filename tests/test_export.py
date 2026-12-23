@@ -3,19 +3,18 @@
 import io
 import json
 import zipfile
-from pathlib import Path
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from database import household
+from letter import PDF
 from helo.app import admin, store
 from helo.app.auth import hash_password
 from helo.app.cache import Cache
 from helo.app.server import create_app
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 SECRET = "an invented long password"
 pytestmark = pytest.mark.usefixtures("clean")
 

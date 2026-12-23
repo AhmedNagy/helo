@@ -261,9 +261,12 @@ def _import(args) -> None:
     from .importer import import_letters
 
     if args.demo:
+        source = Store(None)
+        if not source.documents():
+            raise DatabaseError("There are no sample letters in the folder samples/. They are not part of the public repository. "
+                                "Add invented letters of your own in the app instead.")
         found = [h for h in admin.households() if h["name"] == "Demo"]
         household = found[0] if found else {"id": admin.create_household("Demo", "demo", "Demo", "en")[0], "name": "Demo"}
-        source = Store(None)
     else:
         household = admin.find(args.household)
         source = Store.from_environment()

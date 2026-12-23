@@ -10,8 +10,7 @@ private/
 *.eml
 *.msg
 
-# Invented samples and interface images are allowed here.
-!samples/**
+# Interface images are allowed here.
 !assets/**
 !web/public/**
 
@@ -38,8 +37,12 @@ node_modules/
 dist/
 build/
 
-# Results for the invented samples
+# Invented sample letters and what Helo read in them: on the owner's computer only
+/samples/
 .helo-work/
+
+# Settings of an AI tool on one computer
+/.claude/
 
 # Local models, downloaded, never committed
 /models/

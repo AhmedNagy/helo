@@ -11,6 +11,8 @@ Real documents and their labels stay in an encrypted folder **outside this repos
 - Only local models may read it. Hosted services get invented or redacted documents.
 - Results in the repository contain totals only, never names or quoted text.
 
+The **invented samples** named below are 20 letters written for this test, with their answers. Since 23 December 2026 they are kept out of the public repository too ([D84](decisions.md)), so the results on them cannot be repeated from it alone.
+
 ## Running it
 
 Start the workbench as described in the [README](../README.md#try-it). It creates the private folder when you ask it to, and guides you through these steps:
@@ -181,7 +183,7 @@ The model built into macOS is too small for this: it copies lines instead of exp
 
 ### What one needs to know besides deadlines
 
-Measured on 17 December 2026 with Qwen4 35B ([D40](decisions.md)). The documents are invented, and what matters in each was written down before Helo read it. None is a typical deadline letter: identity card, residence permit, payslip, employment contract, recall, data theft, refused insurance claim, pension information and others. They stay in `~/Helo-testsets`.
+Measured on 17 December 2026 with Qwen4 35B ([D40](decisions.md)). The documents are invented, and what matters in each was written down before Helo read it. None is a typical deadline letter: identity card, residence permit, payslip, employment contract, recall, data theft, refused insurance claim, pension information and others. They stay outside the repository.
 
 | Set | Version 11, short text | Version 12, short text | Version 12, with the important points |
 |---|---|---|---|
@@ -220,7 +222,7 @@ The owner added Gemma 4 31B to compare it with Qwen. Both read the same document
 
 ### Letters written by others
 
-Public test letters, read on 16 December 2026 ([D28](decisions.md)). They stay outside the repository, in `~/Helo-testsets`, and are deleted when Phase 1 ends.
+Public test letters, read on 16 December 2026 ([D28](decisions.md)). They stay outside the repository and are deleted when Phase 1 ends.
 
 | Set | What it is |
 |---|---|
@@ -256,7 +258,7 @@ Version 7 is before the fixes, version 8 after. "Handled" counts every labelled 
 
 ### Fresh letters, 17 December 2026
 
-Letters that Helo had never seen, version 11. The answers of the first two sets come from their authors. They also stay in `~/Helo-testsets`.
+Letters that Helo had never seen, version 11. The answers of the first two sets come from their authors. They also stay outside the repository.
 
 | Set | What it is |
 |---|---|
@@ -282,7 +284,7 @@ Letters that Helo had never seen, version 11. The answers of the first two sets 
 
 ### Sample notices from authorities, 19 December 2026
 
-49 documents downloaded that day and read by Qwen, version 14. They stay in `~/Helo-testsets/downloads-2026-12-19` and are deleted with the other test sets. All are published samples with invented people:
+49 documents downloaded that day and read by Qwen, version 14. They stay outside the repository and are deleted with the other test sets. All are published samples with invented people:
 
 | Set | What it is |
 |---|---|

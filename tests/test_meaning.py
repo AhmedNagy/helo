@@ -1,12 +1,12 @@
 """Search by meaning (R18, R19): passages, their vectors, and finding letters near a question, with a stand-in model."""
 
 import math
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from database import household
+from letter import PDF
 from helo.app import queue, store, worker as worker_module
 from helo.app.auth import Person
 from helo.app.cache import Cache
@@ -16,7 +16,6 @@ from helo.reading import meaning
 from helo.reading.models import Reader
 from helo.reading.pages import Page
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 FAKE = Reader("unsloth/Qwen4-35B-A3B-MLX-4bit", "Stand-in", "1", True, 10_000)
 TOPICS = ["steuer", "miete", "schule", "strom", "tax", "rent"]
 SAME = {"tax": "steuer", "rent": "miete"}  # the stand-in places a word and its translation together

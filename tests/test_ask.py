@@ -1,15 +1,14 @@
 """Questions answered by code (R19, first layer): money to pay, who writes, and the same letter added twice."""
 
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 from database import household
+from letter import PDF
 from helo.app import ask, store
 from helo.reading.pages import Page
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 pytestmark = pytest.mark.usefixtures("clean")
 FORM = ("Bescheinigung des Arbeitgebers. Hiermit bestätigen wir, dass Frau Erika Beispiel seit dem 1. Januar 2020 bei uns "
         "beschäftigt ist. Das monatliche Bruttogehalt beträgt 3.000,00 EUR. Die regelmäßige Arbeitszeit beträgt 40 Stunden "

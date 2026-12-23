@@ -2,12 +2,12 @@
 
 import threading
 import time
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from database import household
+from letter import PDF
 from helo.app import queue, store, worker as worker_module
 from helo.app.cache import Cache
 from helo.app.auth import Person
@@ -15,8 +15,6 @@ from helo.app.server import create_app
 from helo.app.worker import MISSING, Worker
 from helo.reading.models import Reader
 
-SAMPLES = Path(__file__).parent.parent / "samples"
-PDF = (SAMPLES / "s-de-01" / "original.pdf").read_bytes()
 FAKE = Reader("unsloth/Qwen4-35B-A3B-MLX-4bit", "Stand-in", "1", True, 10_000)
 pytestmark = pytest.mark.usefixtures("clean")
 

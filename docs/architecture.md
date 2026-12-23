@@ -269,7 +269,7 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 | `helo/reading/strata/` | Qwen4 through Strata's engine, and its installer |
 | `helo/reading/unsloth/` | Uses models installed with the Unsloth app, without copying them |
 | `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
-| `samples/` | Invented letters, their answers, and the script that draws them |
+| `samples/` | Invented letters, their answers, and the script that draws them. Not in the public repository ([D84](decisions.md)) |
 
 ### The parts on one Mac
 

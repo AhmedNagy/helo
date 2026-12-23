@@ -62,7 +62,7 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Install the faster engine for Qwen into `models/strata`, once (34 GB). Add `check` to only test it | `uv run python -m helo.reading.strata.install` |
 | Read with another model than Helo's usual one | `HELO_READER=unsloth/Qwen4-35B-A3B-MLX-4bit` before a command. `uv run helo-eval readers` lists them |
 | Read pages with another text recognition | `HELO_TEXT_RECOGNITION=paddleocr` or `apple` before a command |
-| Rebuild the invented samples | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
+| Rebuild the invented samples, where they exist | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
 | Set up the family app's database | `uv run helo setup` (needs Postgres.app). `helo serve` does it too |
 | Run the database tests against another PostgreSQL | `HELO_TEST_DATABASE_ADMIN=postgresql://localhost:PORT/postgres` before `uv run pytest` |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
@@ -70,6 +70,8 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Work on the interface | `npm run dev` in `web/`, with `helo serve` running. Then open localhost:5173. With `HELO_SERVER=http://localhost:8410` it uses a Helo started with `--port 8410`, so that a running one with real letters is left alone |
 | Test the interface | `npm test` and `npm run check` in `web/` |
 | Back up, and prove the backup restores | `uv run helo backup --to FOLDER`, then `uv run helo backup --check FILE` (needs `HELO_BACKUP_PASSPHRASE` or asks) |
+
+The invented samples in `samples/` are on the owner's computer only ([D84](docs/decisions.md)). In a fresh copy, `--demo` starts without letters: add invented ones of your own. `samples/` is ignored by git, and must stay out of it.
 
 **AI tools must always pass `--demo`**, and use the Demo household of the family app. Without it, the commands open the owner's private folder or the household with real letters (rule 3).
 

@@ -1,14 +1,13 @@
 """R10: a bank account that differs from the sender's other letters. The IBANs are invented, with valid check digits."""
 
-from pathlib import Path
 
 import pytest
 
 from database import household
+from letter import PDF
 from helo.app import bank, store
 from helo.reading.pages import Page
 
-PDF = (Path(__file__).parent.parent / "samples" / "s-de-01" / "original.pdf").read_bytes()
 OLD, NEW, OTHER = "DE89 3704 0044 0532 0130 00", "DE02 1203 0000 0000 2020 51", "DE12 5001 0517 0648 4898 90"
 
 
