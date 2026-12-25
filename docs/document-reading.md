@@ -28,6 +28,7 @@ Limits: CheckboxQA tested models from early 2025, and newer ones may be better. 
 3. **Answers beside their questions** (version 13): code joins every short answer with the question in the same row, judged by its position on the page. See [below](#questions-and-answers).
 4. **Checks:** a ticked answer becomes a detail with its question and its place. An amount or deadline beside an empty box is never certain. If a photo shows boxes but no tick, Helo says so.
 5. **Second look** (version 10): on scans and photos, a model that can see reads the dates, amounts and ticks again, straight from the picture. It is not told what Helo read.
+   - Arabic pages that this model copied itself are left out: it would only repeat its own mistakes ([D87](decisions.md)).
    - The same value twice is certain. If dates differ, Helo shows the earlier one and asks.
    - If the readings differ once on a page, no Arabic digits on that page are certain, because both can make the same mistake.
    - Numbers are shown to the model as enlarged cut-outs, ticks as the whole page. The other way round, it makes far more mistakes.

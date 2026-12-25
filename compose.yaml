@@ -1,0 +1,16 @@
+# The database for Helo on a PC: PostgreSQL with pgvector. On a Mac, Postgres.app does the same. Helo itself does not run in
+# a container. Start it with `docker compose up -d`, then tell Helo the port as the README shows.
+#
+# It answers this computer only, and trusts every program on it, as Postgres.app does. Version 16 fits the pg_dump of
+# Ubuntu 24.04 and Linux Mint 22, which Helo's backup needs: sudo apt install postgresql-client-16
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_USER: ${USER}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["127.0.0.1:${HELO_DATABASE_PORT:-5433}:5432"]
+    volumes: ["letters:/var/lib/postgresql/data"]
+    restart: unless-stopped
+volumes:
+  letters:

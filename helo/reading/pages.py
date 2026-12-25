@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import shutil
@@ -50,6 +51,8 @@ class Page:
     lines: list[dict] = field(default_factory=list)  # text, confidence, box [x, y, w, h] from 0 to 1
     text_from: str = "image"  # "file" when the PDF contains text, else "image"
     hidden: int = 0  # words in the file that nobody can see on the page. Helo does not read them.
+    found: dict | None = None  # an Arabic page read by PaddleOCR: its lines before they were arranged, see arabic.py
+    copied_by: str = ""  # the model that copied the text of such a page. Its numbers are never certain
 
     @property
     def text(self) -> str:
@@ -63,7 +66,7 @@ def index_name() -> str:
     """The file that keeps a letter's pages. Each text recognition has its own, so pages read by one engine are never
     taken for another's. Apple's keeps the name it always had."""
     name = recognition.engine().id
-    return INDEX if name == "apple" else INDEX.replace(".json", f"-{name}.json")
+    return INDEX if name == "apple" else INDEX.replace(".json", f"-{name}-2.json")  # 2: Arabic pages keep the lines found
 MOST_GAPS = 15  # on a page
 _locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
@@ -93,6 +96,14 @@ def load_pages(files: list[Path], folder: Path) -> list[Page]:
         return [Page(**p) for p in json.loads(index.read_text())]
 
 
+def keep_pages(pages: list[Page], folder: Path) -> None:
+    """Whole or not at all, like load_pages()."""
+    with _alone(folder), tempfile.TemporaryDirectory(dir=folder) as tmp:
+        new = Path(tmp) / index_name()
+        new.write_text(json.dumps([vars(p) for p in pages], ensure_ascii=False))
+        new.replace(folder / new.name)
+
+
 def _read_pages(files: list[Path], folder: Path) -> list[Page]:
     pages: list[Page] = []
     found: list[tuple[list, list]] = []  # ticked boxes and filled-in words of each page
@@ -113,13 +124,17 @@ def _read_pages(files: list[Path], folder: Path) -> list[Page]:
     for page, (signs, filled) in zip(pages, found):
         if page.text_from == "image":
             page.lines = recognition.engine().lines(folder / page.image)
-        rows = join_rows(page.lines)
-        if page.text_from == "image":
-            rows = _read_again(rows, signs, folder, page.image)
+            if recognition.engine().id == "paddleocr" and recognition.arabic_share(page.text) > recognition.ARABIC_SHARE:
+                page.found = {"lines": copy.deepcopy(page.lines), "signs": signs, "filled": filled}
+            page.lines = arrange(page.lines, signs, filled, folder, page.image)
         else:
-            rows = empty_cells(rows)
-        page.lines = join_amounts(put_back(rows, signs, filled, page.text_from == "image"))
+            page.lines = join_amounts(put_back(empty_cells(join_rows(page.lines)), signs, filled, False))
     return pages
+
+
+def arrange(lines: list[dict], signs: list, filled: list, folder: Path, name: str) -> list[dict]:
+    """The lines of a picture as the rows a person sees."""
+    return join_amounts(put_back(_read_again(join_rows(lines), signs, folder, name), signs, filled, True))
 
 
 def _one_reading(found: list[dict]) -> str:

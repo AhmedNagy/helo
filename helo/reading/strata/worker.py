@@ -22,14 +22,24 @@ ROWS = 8  # the most words the engine checks in one step
 PICTURE_WORDS = 1536  # the most words a picture may take
 TOO_BIG = "This model needs more memory than this computer has. Choose a smaller model."
 
-SETTINGS = {
+# The engine's own settings for each kind of computer (hardware.py), beside those that are the same everywhere.
+OPTIONS = {
+    "metal": ["--expert-cache", "64", "--mmap-experts", "--prefill", "auto", "--spec", "2"],
+    # What Strata itself chooses for this file on an NVIDIA card. The card holds the experts used most, as many as fit
+    # ("auto"), and the processor computes the others from the computer's memory. So a card of 8 GB is enough.
+    # 1536 MiB stay free, of which the picture reader takes about 1,000: with 512 every picture was refused.
+    # What the card holds is not exchanged while it reads (adapt-every 0): card and processor round differently, and the
+    # same letter got different answers from one reading to the next. A quarter slower (docs/evaluation.md).
+    "cuda": ["--expert-cache", "auto", "--adapt-every", "0", "--vram-reserve-mib", "1536", "--prefill", "4096", "--spec", "3", "--spec-min-p", "0.5"],
+}
+SETTINGS = {"cuda": {}, "metal": {
     # What Strata itself sets on a Mac, when the model fits in memory.
     "STRATA_METAL_STREAM": "0", "STRATA_HC_Q8": "0", "STRATA_PREFILL_CPU_SHARE": "0",
     # Above 2,048 words Qwen4 attends only to the words that score highest. The fast scoring of engine 0.1.89 gives wrong
     # scores on an M1 Max: it lost the payment date at the end of a ten-page bill, and once invented one (21 December 2026,
     # docs/evaluation.md). 0 chooses the older scoring, which is right. install.py checks this with a long invented letter.
     "STRATA_METAL_QSA_SCORE_T": "0",
-}
+}}
 
 
 class TooBig(Exception):
@@ -37,15 +47,16 @@ class TooBig(Exception):
 
 
 class Engine:
-    def __init__(self, folder: Path, context: int):
+    def __init__(self, folder: Path, context: int, kind: str, gpu: str = ""):
         model = folder / "model"
-        self.folder, self.weights = folder, model / "model.gguf"
+        self.env = os.environ | SETTINGS[kind] | ({"CUDA_VISIBLE_DEVICES": gpu} if gpu else {})  # the picture reader uses the same card
+        self.folder, self.weights, self.kind = folder, model / "model.gguf", kind
         self.running = subprocess.Popen(
             [folder / "engine/strata", "--serve", "--pack", model / "pack", "--native", self.weights, "--native-dense-gguf", self.weights,
-             "--ple-gguf", model / "words.gguf", "--expert-profile", model / "profile.bin", "--expert-cache", "64", "--mmap-experts",
-             "--prefill", "auto", "--spec", "2", "--max-context", str(context), "--vision", "--mtp", model / "draft/rt"],
+             "--ple-gguf", model / "words.gguf", "--expert-profile", model / "profile.bin", *OPTIONS[kind],
+             "--max-context", str(context), "--vision", "--mtp", model / "draft/rt"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
-            env=os.environ | SETTINGS, cwd=folder / "engine")
+            env=self.env, cwd=folder / "engine")
         for line in self.running.stdout:
             if line.startswith("INFO ") and "token_mask=2" not in line:
                 break  # without masks an answer could have any shape
@@ -76,27 +87,37 @@ class Engine:
         raise RuntimeError("the engine stopped")
 
     def see(self, picture: str, folder: Path) -> tuple[Path, int]:
-        """The picture as the engine reads it, and how many words long it is. The picture reader ends after each one: it needs memory too."""
+        """The picture as the engine reads it, and how many words long it is. On the graphics processor; if that has no room left,
+        because another program took it, on an NVIDIA computer's processor: about 17 seconds instead of one, but not lost."""
         name, seen = folder / "picture.img", folder / "picture.sve"
         name.write_bytes(Path(picture).read_bytes())
+        try:
+            for where in (["--gpu"], []) if self.kind == "cuda" else (["--gpu"],):
+                if size := self._see(name, seen, where):
+                    return seen, size
+            raise ValueError("picture refused")
+        finally:
+            name.unlink(missing_ok=True)
+
+    def _see(self, name: Path, seen: Path, where: list[str]) -> int | None:
+        """The picture reader ends after each picture: it needs memory too. None if it refused or stopped."""
         reader = subprocess.Popen(
-            [self.folder / "engine/strata-vision", "--mmproj", self.folder / "model/pictures.gguf", "--model", self.weights, "--gpu",
+            [self.folder / "engine/strata-vision", "--mmproj", self.folder / "model/pictures.gguf", "--model", self.weights, *where,
              "--max-tokens", str(PICTURE_WORDS)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1, cwd=folder)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1, cwd=name.parent, env=self.env)
         try:
             for line in reader.stdout:
                 if line.startswith("READY"):
                     reader.stdin.write(f"ENC {name.name} {seen.name}\n")
                     reader.stdin.flush()
                 elif line.startswith("OK"):
-                    return seen, int(line.split()[1])
+                    return int(line.split()[1])
                 elif line.startswith("ERR"):
-                    raise ValueError("picture refused")
-            raise ValueError("the picture reader stopped")
+                    return None
+            return None
         finally:
             reader.kill()
             reader.wait()
-            name.unlink(missing_ok=True)
 
 
 class Guide:
@@ -170,7 +191,7 @@ class Words:
 
 
 def main() -> None:
-    folder, context, pictures = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
+    folder, context, pictures, kind, gpu = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5]
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)  # anything libraries print goes to stderr, which Helo throws away
 
@@ -180,7 +201,7 @@ def main() -> None:
 
     try:
         words = Words(folder / "model/tokenizer")
-        engine = Engine(folder, context)
+        engine = Engine(folder, context, kind, gpu)
     except BaseException as e:
         send({"error": f"Strata could not load the model ({type(e).__name__}).", "stopped": True})
         return

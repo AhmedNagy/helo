@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import mac, strata, unsloth
+from .hardware import machine
 
 
 class ReaderError(RuntimeError):
@@ -64,7 +65,7 @@ class AppleReader(Reader):
 
 @dataclass(frozen=True)
 class ProcessReader(Reader):
-    """A model Helo runs itself on this Mac, in a program of its own without network access."""
+    """A model Helo runs itself on this computer, in a program of its own without network access."""
 
     model: str = ""
     engine = None  # the module that runs it, with prepare(), ask() and its error
@@ -190,12 +191,12 @@ def check_allowed(reader: Reader, *, invented: bool, redacted: bool) -> None:
 
 # The owner's choice (D40, D78). Every letter is read by this model, unless somebody picks another one in the workbench.
 DEFAULT = f"strata/{strata.MODEL}"
-FALLBACK = "unsloth/Qwen4-35B-A3B-MLX-4bit"  # the same model through the Unsloth app: as good, half as fast
+FALLBACK = "unsloth/Qwen4-35B-A3B-MLX-4bit"  # the same model through the Unsloth app: as good, half as fast. On a Mac only
 
 
 def usual_reader() -> str:
-    """Strata's when it is installed, else the same model through Unsloth. HELO_READER names another one."""
-    return os.environ.get("HELO_READER") or (DEFAULT if strata.version() else FALLBACK)
+    """Strata's when it is installed, else on a Mac the same model through Unsloth. HELO_READER names another one."""
+    return os.environ.get("HELO_READER") or (FALLBACK if machine().kind == "metal" and not strata.version() else DEFAULT)
 
 
 def default_reader(readers: list[Reader]) -> Reader | None:
@@ -236,8 +237,8 @@ def _unsloth() -> tuple[list[Reader], str]:
 
 def _strata() -> tuple[list[Reader], str]:
     if not (version := strata.version()):
-        return [], "Not installed: uv run python -m helo.reading.strata.install"
-    return [StrataReader(DEFAULT, "Qwen4 35B (Strata)", version, True, 24_000, sees=True, model=strata.MODEL)], version
+        return [], strata.missing() or f"Not installed for {machine().name}: uv run python -m helo.reading.strata.install"
+    return [StrataReader(DEFAULT, "Qwen4 35B (Strata)", version, True, 24_000, sees=True, model=strata.MODEL)], f"{version} on {machine().name}"
 
 
 def available_readers() -> tuple[list[Reader], list[dict]]:

@@ -9,6 +9,7 @@ private/
 *.tiff
 *.eml
 *.msg
+*.zip
 
 # Interface images are allowed here.
 !assets/**
@@ -39,6 +40,7 @@ build/
 
 # Invented sample letters and what Helo read in them: on the owner's computer only
 /samples/
+Helo-testsets/
 .helo-work/
 
 # Settings of an AI tool on one computer

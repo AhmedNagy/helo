@@ -20,6 +20,9 @@ dependencies = [
   "rapidfuzz>=3.10",
   "rapidocr[rtl]>=3",
   "segno>=1.6",
+  # What the reading model's worker needs (helo/reading/strata). On a Mac it uses the Unsloth app's Python instead
+  "llguidance>=1.3; sys_platform == 'linux'",
+  "transformers>=5; sys_platform == 'linux'",
   "uvicorn>=0.32",
 ]
 

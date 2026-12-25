@@ -22,6 +22,7 @@ def main() -> None:
         import torch
         from sentence_transformers import SentenceTransformer
 
+        # Never an NVIDIA card: its memory is separate and small, and the reading model fills it.
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         model = SentenceTransformer(folder, device=device, local_files_only=True)
     except BaseException as e:

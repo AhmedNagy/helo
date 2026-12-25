@@ -115,10 +115,29 @@ def test_pages_read_by_one_engine_are_never_taken_for_anothers(monkeypatch):
     assert pages.index_name() == pages.INDEX  # the name pages always had, so nothing is read again
     recognition.engine.cache_clear()
     monkeypatch.setenv("HELO_TEXT_RECOGNITION", "paddleocr")
-    assert pages.index_name() == pages.INDEX.replace(".json", "-paddleocr.json")
+    assert pages.index_name() == pages.INDEX.replace(".json", "-paddleocr-2.json")
 
 
 def test_every_engine_names_its_version_for_the_reading():
     assert recognition.Paddle().version() == recognition.PADDLE_VERSION
     assert recognition.Apple().version().startswith("apple-vision@macOS-")
     assert all(len(v) == 64 for v in recognition.PADDLE_FILES.values())  # every model pinned
+
+
+def test_lines_that_could_not_be_read_are_counted_too():
+    """RapidOCR leaves them out of its result. Uncounted, a clean Arabic page passed for a Latin one."""
+    from rapidocr import RapidOCR
+
+    assert callable(RapidOCR.detect_and_crop)  # an update that renames it must not go unnoticed
+
+    class Library:
+        def detect_and_crop(self, lines):
+            if not lines:
+                raise ValueError
+            return ["cut"] * lines, "boxes"
+
+    engine = recognition._counting(Library())
+    assert engine.detect_and_crop(12) == (["cut"] * 12, "boxes") and engine.found == 12
+    with pytest.raises(ValueError):
+        engine.detect_and_crop(0)
+    assert engine.found == 0

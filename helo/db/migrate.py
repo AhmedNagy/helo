@@ -15,7 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 from psycopg import sql
 
-from . import APP, OWNER, SCHEMA, DatabaseError, admin_url
+from . import APP, NOT_REACHED, OWNER, SCHEMA, DatabaseError, admin_url
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 _NAME = re.compile(r"(\d{4})_[a-z0-9_]+\.sql")
@@ -60,7 +60,7 @@ def _connect(url: str) -> psycopg.Connection:
     try:
         return psycopg.connect(url, autocommit=True, connect_timeout=10, application_name="helo-setup")
     except psycopg.OperationalError as e:
-        raise DatabaseError("Helo cannot reach PostgreSQL. Is Postgres.app running?") from e
+        raise DatabaseError(NOT_REACHED) from e
 
 
 def setup(url: str | None = None) -> list[str]:
@@ -80,7 +80,7 @@ def setup(url: str | None = None) -> list[str]:
         # pgvector is not trusted, so only the administrator may add it. Its functions work for everybody once it is there.
         if not conn.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'").fetchone():
             if not conn.execute("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'").fetchone():
-                raise DatabaseError("This PostgreSQL has no pgvector. Postgres.app includes it; elsewhere install pgvector first.")
+                raise DatabaseError("This PostgreSQL has no pgvector. Postgres.app and compose.yaml include it; elsewhere install pgvector first.")
             conn.execute(sql.SQL("CREATE EXTENSION vector WITH SCHEMA {}").format(sql.Identifier(SCHEMA)))
             done.append("Added pgvector, for search by meaning")
     done += migrate(url)

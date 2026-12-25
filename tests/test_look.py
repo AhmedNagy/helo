@@ -40,7 +40,7 @@ def strips(monkeypatch):
     class Sheet:
         def save(self, path): ...
 
-    monkeypatch.setattr(look_module, "_cut_out", lambda picture, boxes: CUT.append([LINES[round(b[1] * 50)] for b in boxes]) or Sheet())
+    monkeypatch.setattr(look_module, "cut_out", lambda picture, boxes: CUT.append([LINES[round(b[1] * 50)] for b in boxes]) or Sheet())
 
 
 LINES: list[str] = []
@@ -124,7 +124,7 @@ def test_lines_are_cut_out_and_enlarged(tmp_path, monkeypatch):
 
     monkeypatch.undo()
     Image.new("RGB", (800, 1100), "white").save(tmp_path / "p.jpg")
-    sheet = look_module._cut_out(tmp_path / "p.jpg", [[0.1, 0.1, 0.3, 0.02], [0.0, 0.97, 1.0, 0.03]])
+    sheet = look_module.cut_out(tmp_path / "p.jpg", [[0.1, 0.1, 0.3, 0.02], [0.0, 0.97, 1.0, 0.03]])
     assert sheet.width <= 1600 and sheet.height > 120
 
 

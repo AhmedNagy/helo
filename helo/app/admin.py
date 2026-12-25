@@ -7,7 +7,7 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
-from helo.db import OWNER, DatabaseError, admin_url
+from helo.db import NOT_REACHED, OWNER, DatabaseError, admin_url
 
 from .members import LOGIN as _LOGIN
 
@@ -16,7 +16,7 @@ def _connect(url: str | None) -> psycopg.Connection:
     try:
         conn = psycopg.connect(url or admin_url(), autocommit=True, row_factory=dict_row, connect_timeout=10, application_name="helo-admin")
     except psycopg.OperationalError as e:
-        raise DatabaseError("Helo cannot reach PostgreSQL. Is Postgres.app running?") from e
+        raise DatabaseError(NOT_REACHED) from e
     conn.execute(f"SET ROLE {OWNER}")
     conn.execute("SET search_path = helo, pg_temp")
     return conn

@@ -46,7 +46,7 @@ class WrongPassphrase(DatabaseError):
 def tool(name: str) -> str:
     found = shutil.which(name) or (str(POSTGRES_APP / name) if (POSTGRES_APP / name).exists() else None)
     if not found:
-        raise DatabaseError(f"{name} was not found. It comes with PostgreSQL, for example with Postgres.app.")
+        raise DatabaseError(f"{name} was not found. It comes with PostgreSQL: on a Mac with Postgres.app, on Ubuntu or Mint with `sudo apt install postgresql-client-16`.")
     return found
 
 

@@ -158,6 +158,8 @@ With no misses in *n* critical deadlines, the true miss rate could still be abou
 | 2026-12-21 | Qwen4 35B "Compact-v3" in Strata 0.2.37, version 15, **invented samples**, as a trial | 20 | 15 of 15 | 0 | 58 of 60 | 3 of 20 |
 | 2026-12-22 | Qwen4 35B UD-IQ4_XS in Strata 0.2.37, version 15, **invented samples**, the usual model from now on | 20 | 15 of 15 | 0 | 60 of 60 | 2 of 20 |
 | 2026-12-22 | Same, version 16 (being sued, and rights that are no requests) | 20 | 15 of 15 | 0 | 60 of 60 | 2 of 20 |
+| 2026-12-25 | Same, version 16, [on a PC](#on-a-pc-with-an-nvidia-card-25-december-2026) with an RTX 2070 | 20 | 14 of 15 | 0 | 57 of 60 | 4 of 20 |
+| 2026-12-25 | Same PC, version 17 (Arabic pages copied by the model) | 20 | 15 of 15 | 0 | 60 of 60 | 4 of 20 |
 
 The two details Qwen missed in versions 9 to 11 are the kind of letter of the two forms: it chose "information only", the answer says "other". Both can be defended. Version 12 has a kind of its own for certificates, and the answers of the two forms were changed to it. So two of the 45 come from a better question, not from better reading. From version 12 on, only Qwen is measured ([D41](decisions.md)).
 
@@ -379,3 +381,64 @@ Qwen4 35B with bge-m3 on the Demo household ([D75](decisions.md)), seven questio
 - **Memory:** the engine takes about 23 GB while loaded, and leaves after ten idle minutes. The model for search by meaning fits beside it.
 - **Not tried:** a Mac with another chip or less memory, and real letters.
 - The project is three months old and changes daily, so the version is pinned and has to be tested again before every update.
+
+### On a PC with an NVIDIA card, 25 December 2026
+
+The same model file and version of Strata's engine as on the Mac ([D86](decisions.md)), on a PC with an RTX 2070 (8 GB), an i9-9900K and 32 GB of memory, Linux Mint 22. **German and English score as on the Mac. Arabic did not at first:** the tables here are from before the model [copied Arabic pages](#arabic-on-a-pc-25-december-2026).
+
+| The 20 invented samples | Mac, 21 December | PC |
+|---|---|---|
+| Critical deadlines handled | 15 of 15 | 14 of 15 |
+| Wrong deadlines shown as certain | 0 | 0 |
+| Basic details | 60 of 60 | 57 of 60 |
+| Needing confirmation | 2 of 20 | 4 of 20 |
+| All 20 letters | 579 s | 340 s |
+
+The missed deadline and the three missing details are all in the two Arabic letters.
+
+Then 30 letters of the [sets from outside](#letters-written-by-others), spread evenly over the sets and chosen before any result was seen. Facts only, without explanations, in 15 minutes:
+
+| | German, 21 | English, 5 | Arabic, 4 |
+|---|---|---|---|
+| Deadlines handled | 17 of 17, 3 of them to be confirmed | 3 of 3, 2 to be confirmed | 1 of 2, to be confirmed |
+| Amounts found | 15 of 15 | 4 of 4 | 0 of 3 |
+| Sender found | 18 of 21 | 2 of 5 | 2 of 4 |
+| Needing confirmation | 9 | 3 | 4 |
+
+- **Two certain dates are not in the answers.** One is the time to object that the letter really names and its answers left out; the Mac gave the same date. The other is on a German invoice, a set whose answers name no deadlines, so it is not checked.
+- **22 of the 30 were also read on the Mac**, with older versions of Helo (8 to 14), so this is not a clean comparison. Deadlines (13 of 14 handled) and amounts (11 of 14) are the same, senders 15 instead of 18.
+
+Before that, four letters were invented for a first test by an AI assistant:
+
+| Letter | Result | Time |
+|---|---|---|
+| Long letter of the installer, 3,000 words of the model | Amount and date at its end found | 18 s with loading |
+| German tax notice, PDF | All details, the payment date and the date to object | 17 s |
+| The same as a tilted photo | The same | 50 s, of which text recognition 17 s |
+| English school letter, PDF | Both dates to act found. The day of the trip was shown as a third date, to be confirmed | 17 s |
+| Arabic membership fee, PDF | **Not usable.** The payment and who sent it were missed, because PaddleOCR lost them | 54 s, of which text recognition 34 s |
+
+- **Pictures were not looked at a second time at first**, because too little of the card was left for the picture reader, and nothing said so. Now 1,536 MB stay free, and if another program takes them, the processor reads the picture: about 19 seconds instead of 3. The scores of the samples stayed the same.
+- **Memory**, measured before that change: up to 7.3 GB on the card. About 8 GB of the computer's 32 stayed available, but about 6 GB of other open programs were moved to the disk. Loading took 15 to 37 seconds.
+- **The same letter got different answers from one reading to the next** with Strata's usual settings, because it keeps exchanging what the card holds, and card and processor round differently. In four readings each, two letters gave two and three different answers. Now the content of the card stays as it was at the start (`--adapt-every 0`), and all four are the same: 6.6 instead of 5.1 seconds to extract the facts. Strata's own `--deterministic` took 9.3.
+- **What remains:** when other programs leave less memory on the card as Helo starts, an answer can still differ. No setting tried prevents that.
+
+### Arabic on a PC, 25 December 2026
+
+Version 17: PaddleOCR finds the lines of an Arabic page, and Qwen copies their text from enlarged cut-outs ([D87](decisions.md)). On the 20 invented samples, the PC now handles 15 of 15 critical deadlines, none wrong but certain, with 60 of 60 basic details and 4 of 20 needing confirmation, in 478 s.
+
+30 Arabic letters written by others, facts only. The Mac read them with older versions of Helo, so this is not a clean comparison.
+
+| | PC | Mac |
+|---|---|---|
+| Deadlines handled | 16 of 17 | 15 of 17 |
+| Wrong deadlines shown as certain | 0 | 0 |
+| Amounts found | 22 of 26 | 22 of 26 |
+| Sender found | 23 of 30 | 25 of 30 |
+| Letters needing confirmation | **30 of 30** | 15 of 30 |
+
+- **Only 10 of the 30 are an independent test.** 4 were used while building this, and 16 showed a fault that was then fixed. On the 10 never used before: 5 of 5 deadlines and 9 of 10 amounts.
+- **The fault:** clean Arabic pages passed for Latin script, because RapidOCR leaves the lines it cannot read out of its result. 5 of 10 deadlines were missed. Now all lines found are counted: 34 to 86% of those on six Arabic pages could not be read as Latin script, at most 3% on three German ones.
+- **Every number has to be confirmed.** There is only one reading of it, and it can be wrong: a total of 24,414.00 was copied as 24,414,000, and two others were wrong too.
+- **One deadline was missed without a word**, on both computers: the date was copied, but the label that says what it is for was not.
+- **A letter takes about a minute**, a page with many lines up to two and a half.

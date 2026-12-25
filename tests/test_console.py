@@ -80,13 +80,13 @@ def test_a_closed_terminal_does_not_stop_the_reading():
 
 
 def test_closing_does_not_wait_for_a_long_answer(tmp_path, monkeypatch):
-    if not unsloth.shutil.which("sandbox-exec"):
-        pytest.skip("needs the macOS sandbox")
+    if not programs.sandbox():
+        pytest.skip("needs a sandbox: macOS, or bubblewrap on Linux")
     worker = tmp_path / "worker.py"
     worker.write_text("import sys, time\nprint('{\"ready\": 1}', flush=True)\nfor _ in sys.stdin: time.sleep(60)\n")
     monkeypatch.setattr(unsloth, "WORKER", worker)
     monkeypatch.setattr(unsloth, "_python", lambda: __import__("pathlib").Path(sys.executable))
-    monkeypatch.setattr(unsloth, "NO_NETWORK", "(version 1)(allow default)")
+    monkeypatch.setattr(programs, "NO_NETWORK", "(version 1)(allow default)")
     monkeypatch.setattr(programs, "_lock", threading.RLock())  # the interrupted question keeps it until Helo has ended
     monkeypatch.setattr(programs, "_loaded", None)
     process, outcome = unsloth._Process(), []

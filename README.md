@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="Status: Phase 2, experimental" src="https://img.shields.io/badge/status-phase%202%20·%20experimental-f5c400?style=flat-square">
   <img alt="Reads German, English and Arabic" src="https://img.shields.io/badge/reads-DE%20·%20EN%20·%20AR-8db8ff?style=flat-square">
-  <img alt="Runs offline" src="https://img.shields.io/badge/runs-offline%20on%20your%20Mac-3fb950?style=flat-square">
+  <img alt="Runs offline" src="https://img.shields.io/badge/runs-offline%20on%20your%20Mac%20or%20PC-3fb950?style=flat-square">
   <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab?style=flat-square&logo=python&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/react-19-61dafb?style=flat-square&logo=react&logoColor=black">
   <img alt="PostgreSQL 15 or later" src="https://img.shields.io/badge/postgresql-15%2B-4169e1?style=flat-square&logo=postgresql&logoColor=white">
@@ -72,7 +72,7 @@ It does all of that **on your own computer**. No letter ever leaves the house.
 | 🔎 **Search by words and by meaning** | Find a letter by any word in it, or ask in English for "the letter about objecting" and find the German *Einspruch*. Search by meaning uses [bge-m3](https://huggingface.co/BAAI/bge-m3), on your computer. |
 | 🔔 **Reminders in your calendar** | Subscribe once on your phone, and every deadline appears in the calendar you already use. |
 | 👨‍👩‍👧 **Made for a family** | Everyone signs in, letters belong to the person they concern, and the whole family sees what is due. |
-| 🔒 **Yours alone** | Runs on one Mac in your home network, with an encrypted connection and encrypted backups. Export or delete everything at any time. |
+| 🔒 **Yours alone** | Runs on one Mac or PC in your home network, with an encrypted connection and encrypted backups. Export or delete everything at any time. |
 
 ## How it works
 
@@ -117,24 +117,42 @@ On the German samples, all 48 basic details (sender, type, dates, amounts) are r
 
 ## Try it
 
-You need a Mac with Apple silicon and **macOS 26** or later, Apple's command line tools and [uv](https://docs.astral.sh/uv/). Helo reads with **Qwen4 35B**, installed with the [Unsloth](https://unsloth.ai) app as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory.
-
-Get the code, and run every command below in its folder:
+Helo runs on a Mac or on a Linux PC with an NVIDIA card, and finds out by itself which one it is on. On both it reads with **Qwen4 35B**. You need [uv](https://docs.astral.sh/uv/). Get the code, and run every command below in its folder:
 
 ```bash
 git clone https://github.com/AhmedNagy/helo.git && cd helo
 ```
 
-The same model reads more than twice as fast through [Strata](https://github.com/Niko1221/strata). This is optional, needs the Unsloth app too, downloads 34 GB and keeps as much:
+**On a Mac** with Apple silicon, **macOS 26** or later and Apple's command line tools, install the model with the [Unsloth](https://unsloth.ai) app as `unsloth/Qwen4-35B-A3B-MLX-4bit`. It needs about 20 GB of free memory. It reads more than twice as fast through [Strata](https://github.com/Niko1221/strata), which is optional there and needs the Unsloth app too.
+
+**On a PC** you need 64-bit Linux, an NVIDIA RTX 20 or newer with at least 6 GB, its driver 580.65 or newer, 32 GB of memory, and bubblewrap (`sudo apt install bubblewrap`), which keeps the model away from the network. Strata is the only way to read there. Photos and scans need PaddleOCR's models too:
+
+```bash
+uv run python -m helo.reading.recognition install
+```
+
+**Strata**, on either computer, downloads 34 GB and keeps as much:
 
 ```bash
 uv run python -m helo.reading.strata.install
 ```
 
+`uv run helo-eval readers` shows what Helo found and which model it will use.
+
+> [!NOTE]
+> On a PC, **check every amount and date of an Arabic letter**. PaddleOCR leaves out Arabic digits, so Qwen copies them from the picture. It finds deadlines about as well as on a Mac, but nothing confirms its digits, so Helo asks about each of them ([measured](docs/evaluation.md#arabic-on-a-pc-25-december-2026)). German and English letters are not affected.
+
 The family app also needs [PostgreSQL](https://www.postgresql.org) 15 or later with [pgvector](https://github.com/pgvector/pgvector) (on a Mac, [Postgres.app](https://postgresapp.com), which includes it) and [Node.js](https://nodejs.org) 22 or later. With PostgreSQL running, build the interface once:
 
 ```bash
 cd web && npm install && npm run build && cd ..
+```
+
+**On a PC**, the file `compose.yaml` starts such a PostgreSQL with Docker, on port 5433. Tell Helo about it in every terminal you use Helo in, or once in `~/.profile`. The backup needs `sudo apt install postgresql-client-16`:
+
+```bash
+docker compose up -d
+export HELO_DATABASE=postgresql://helo_app@localhost:5433/helo HELO_DATABASE_ADMIN=postgresql://localhost:5433/helo
 ```
 
 ### Set up your household
@@ -163,7 +181,7 @@ You manage the household, so you can also set a new password for somebody who fo
 | Add another household to the same Helo | `uv run helo household add "Other family" --login kim --person "Kim" --language de`, then `uv run helo user password kim` |
 | Make an encrypted backup | `uv run helo backup --to FOLDER` |
 | Prove that a backup restores | `uv run helo backup --check FILE` |
-| Keep Helo running after a restart, with a backup every night | `uv run helo service install --network --backup-to FOLDER` |
+| Keep Helo running after a restart, with a backup every night (Mac only) | `uv run helo service install --network --backup-to FOLDER` |
 | See what is there and what is waiting | `uv run helo status` |
 
 Remember the warning at the top: Helo is not yet reliable enough to be trusted with real deadlines. To look around first, add a letter you made up.

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 
+from .arabic import copy_pages, needs_copy
 from .check import check
 from .deep import written
 from .explain import NO_REQUEST, ORDER, UNBACKED, deadline_sentences, facts_for_model, problems, request_or_gap
@@ -18,7 +19,7 @@ from .look import second_look
 from .models import Reader, ReaderError, check_allowed
 from .pages import UnreadableFile, language_of, load_pages
 
-PIPELINE_VERSION = "16"  # raise when checks or rules change, so old results are recognised
+PIPELINE_VERSION = "17"  # raise when checks or rules change, so old results are recognised
 
 STEPS = ["Read the pages", "Extract facts", "Check facts", "Calculate deadlines", "Explain"]
 LOAD_MODEL = "Load the model"
@@ -65,11 +66,19 @@ def read_document(files: list[Path], page_folder: Path, reader: Reader, *, arriv
     try:
         progress(STEPS[0])
         pages = load_pages(files, page_folder)
+        if needs_copy(pages, reader):
+            progress(LOAD_MODEL)
+            before = time.monotonic()
+            reader.prepare()
+            begun += time.monotonic() - before  # loading is not part of the reading time
+            pages = copy_pages(reader, pages, page_folder, lambda part: progress(f"{STEPS[0]}: {part}"))
         text = "\n".join(p.text for p in pages)
         language = language_of(text)
         source = "text in the file" if all(p.text_from == "file" for p in pages) else "text recognition"
         # Which engine read the pictures: two engines read differently, so a reading names its own (rule 6)
         result["text_recognition"] = None if source == "text in the file" else text_engine().version()
+        if copied := next((p.copied_by for p in pages if p.copied_by), ""):
+            result["text_recognition"] += f", Arabic copied by {copied}"
         done(f"{_count(len(pages), 'page')}, {source}, {LANGUAGES.get(language, 'unknown language')}")
 
         if language in LANGUAGES and language not in reader.languages:

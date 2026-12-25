@@ -54,7 +54,8 @@ def second_look(reader: Reader, pages: list[Page], folder: Path, checked: dict, 
         if page.text_from != "image":
             continue
         questions = [q for q in doc.questions() if q[2] and doc.page_of(q[1][0]) == page.number][:PER_PAGE]
-        lines = _lines(doc, page, checked)[:PER_PAGE]
+        # The model that copied a page (arabic.py) would only repeat itself. Ticks were found by code, so it may look at those.
+        lines = [] if page.copied_by else _lines(doc, page, checked)[:PER_PAGE]
         if not questions and not lines:
             continue
         progress(f"second look at page {page.number}")
@@ -69,7 +70,7 @@ def second_look(reader: Reader, pages: list[Page], folder: Path, checked: dict, 
     return look if look.pages or look.failed else None
 
 
-def _answers(answer: dict, count: int) -> list[tuple[int, str]]:
+def answers(answer: dict, count: int) -> list[tuple[int, str]]:
     found = []
     for item in answer.get("answers") or []:
         if isinstance(item, dict) and isinstance(item.get("number"), int) and 0 < item["number"] <= count:
@@ -92,11 +93,11 @@ def _numbers_again(reader: Reader, doc: Document, look: Look, picture: Path, lin
     """Shows only the lines in question, enlarged. Small digits in a picture of the whole page are easily confused."""
     with tempfile.TemporaryDirectory() as tmp:
         strips = Path(tmp) / "lines.png"
-        _cut_out(picture, [doc.box(i) for i in lines]).save(strips)
+        cut_out(picture, [doc.box(i) for i in lines]).save(strips)
         answer = reader.look(INSTRUCTIONS, f"The picture shows {len(lines)} numbered strips cut from a letter. For each strip, copy its text. Write every digit as 0 to 9, "
                              "also when it is printed in Arabic (٠١٢٣٤٥٦٧٨٩) or Persian form (۰۱۲۳۴۵۶۷۸۹). Write dates as day/month/year.", strips, SCHEMA, 60 + 45 * len(lines))
     strayed = []
-    for n, text in _answers(answer, len(lines)):
+    for n, text in answers(answer, len(lines)):
         text = _ECHO.sub("", text)
         if _of_another_line(text, doc.line(lines[n]), [doc.line(i) for i in lines if i != lines[n]]):
             strayed.append(lines[n])
@@ -113,7 +114,7 @@ def _of_another_line(text: str, own: str, others: list[str]) -> bool:
     return len(said) >= 5 and fuzz.ratio(said, own) < 50 and any(fuzz.ratio(said, o) >= 85 for o in others)
 
 
-def _cut_out(picture: Path, boxes: list[list[float]]):
+def cut_out(picture: Path, boxes: list[list[float]], around: float = 0.35):
     """One numbered strip for each line, below each other."""
     from PIL import Image, ImageDraw, ImageFont
 
@@ -122,8 +123,8 @@ def _cut_out(picture: Path, boxes: list[list[float]]):
         strips = []
         for x, y, w, h in boxes:
             row = h * page.height
-            margin = 0.35 * row
-            area = (x * page.width - 2 * margin, y * page.height - margin, (x + w) * page.width + 2 * margin, (y + h) * page.height + margin)
+            margin, side = around * row, 0.7 * row
+            area = (x * page.width - side, y * page.height - margin, (x + w) * page.width + side, (y + h) * page.height + margin)
             strip = page.crop((max(0, int(area[0])), max(0, int(area[1])), min(page.width, int(area[2])), min(page.height, int(area[3]))))
             scale = min(53 / max(1.0, row), 1500 / max(1, strip.width), 4)
             strips.append(strip.resize((max(1, round(strip.width * scale)), max(1, round(strip.height * scale))), Image.Resampling.LANCZOS))
@@ -141,7 +142,7 @@ def _ticks_again(reader: Reader, look: Look, picture: Path, questions: list) -> 
     tasks = [f"{n}. “{_blank(question)}” Options: {'; '.join(words for _, words, _ in options)}" for n, (question, _, options) in enumerate(questions, 1)]
     answer = reader.look(INSTRUCTIONS, "This page is a form. For each question, say which box is ticked. Copy the words of the ticked option, and separate several by semicolons. "
                          "If no box of a question is ticked, write “all boxes empty”.\n" + "\n".join(tasks), picture, SCHEMA, 60 + 30 * len(tasks))
-    for n, text in _answers(answer, len(questions)):
+    for n, text in answers(answer, len(questions)):
         _keep_ticks(look, questions[n][1][0], questions[n][2], text)
 
 

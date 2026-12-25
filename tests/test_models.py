@@ -11,6 +11,7 @@ from helo.reading import unsloth
 from helo.reading.extract import SCHEMA, Material, _chunks, explain, material
 from helo.reading.models import Reader, ReaderError, ServerReader, UnslothReader
 from helo.reading.pages import Page
+from helo.reading.process import sandbox
 
 
 @pytest.fixture
@@ -116,8 +117,8 @@ def pretend_unsloth(tmp_path, monkeypatch):
     """Runs the real process handling and sandbox, with a small script in place of the model."""
     import sys
 
-    if not unsloth.shutil.which("sandbox-exec"):
-        pytest.skip("needs the macOS sandbox")
+    if not sandbox():
+        pytest.skip("needs a sandbox: macOS, or bubblewrap on Linux")
 
     def use(answer):
         worker = tmp_path / "worker.py"

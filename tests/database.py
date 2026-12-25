@@ -28,7 +28,7 @@ def database_name():
     try:
         psycopg.connect(ADMIN, connect_timeout=3).close()
     except psycopg.OperationalError:
-        pytest.skip("No PostgreSQL on this computer. Start Postgres.app to run these tests.")
+        pytest.skip("No PostgreSQL on this computer. Start it, or name another one with HELO_TEST_DATABASE_ADMIN, to run these tests.")
     name = f"helo_test_{uuid.uuid4().hex[:10]}"
     setup(_url(name))
     yield name

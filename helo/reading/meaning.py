@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import unsloth
+from .process import without_network
 
 NAME = "BAAI/bge-m3"
 REVISION = "5617a9f61b028005a4858fdac845db406aefb181"  # pinned: the files downloaded can never change under Helo
@@ -64,7 +65,7 @@ def folder() -> Path | None:
 
 def installed() -> bool:
     """Whether the pinned model is completely in models/bge-m3, and Unsloth's Python can run it."""
-    return unsloth.installed() and folder() is not None
+    return unsloth.has_python() and folder() is not None
 
 
 _END = re.compile(r"(?<=[.!?:;؟۔])\s+|\n\s*\n")
@@ -149,12 +150,12 @@ class Embedder:
         if self._running and self._running.poll() is None:
             return
         where = folder()
-        if not unsloth.installed() or where is None:
+        if not unsloth.has_python() or where is None:
             raise MeaningError("The model for search by meaning is not installed on this computer.")
         env = os.environ | {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false"}
         self._answers = queue.Queue()
         self._running = subprocess.Popen(
-            ["sandbox-exec", "-p", unsloth.NO_NETWORK, str(unsloth._python()), str(WORKER), str(where)],
+            without_network([unsloth._python(), WORKER, where]),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", env=env,
             start_new_session=True)
         threading.Thread(target=self._listen, args=(self._running, self._answers), daemon=True).start()

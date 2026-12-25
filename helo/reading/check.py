@@ -285,6 +285,7 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
     language = language_of(doc.text)
     questions: list[str] = []
     pictures = {p.number for p in pages if p.text_from == "image"}
+    copied = {p.number for p in pages if p.copied_by}
 
     def seen_there(fact: Fact) -> str:
         """What the second look read on the lines of this detail."""
@@ -319,6 +320,8 @@ def check(raw: dict, pages: list[Page], arrived: date | None, served: date | Non
             return  # compared by compare_look() as soon as the value is known
         if fact.kind in ("amount", "deadline", "printed_date", "posted_date") and fact.page in pictures and _EASTERN.search(fact.source_text):
             fact.doubt("Arabic digits in a picture are often misread. Compare this with the letter.")
+        elif fact.kind in ("amount", "deadline", "printed_date", "posted_date") and fact.page in copied:
+            fact.doubt("Only one reading of these digits. Compare this with the letter.")
 
     def add(kind: str, value: str | None, quote: str = "", span: tuple[int, int] | None = None, **more) -> Fact:
         fact = Fact(len(facts), kind, value, **more)

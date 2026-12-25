@@ -32,7 +32,8 @@ Build a tool that reads documents and is scored against the known answers. It ha
 - [x] A simple page for everyday use, kept apart from the test ([D36](decisions.md)). The family app replaced it on 21 December 2026 ([D76](decisions.md))
 - [x] What one needs to know besides deadlines, also from documents that are no letters ([D40](decisions.md))
 - [x] A local model that reads Arabic, compared with the built-in one
-- [ ] A small model on the PC, and an EU service on invented letters only. Moved to a later stage ([D45](decisions.md))
+- [x] The PC: not with a small model, but with the same one as the Mac, since 25 December 2026 ([D86](decisions.md))
+- [ ] An EU service on invented letters only. Moved to a later stage ([D45](decisions.md))
 - [ ] Improve on the 40 development documents
 - [ ] Final test on the 70 others
 
@@ -42,7 +43,7 @@ Build a tool that reads documents and is scored against the known answers. It ha
 
 ## Phase 2: First version
 
-Build what [requirements](requirements.md) marks as first version, for one household on our own hardware: this Mac ([D45](decisions.md)).
+Build what [requirements](requirements.md) marks as first version, for one household on our own hardware: the Mac ([D45](decisions.md)) or the PC ([D86](decisions.md)).
 
 Planned on 18 December 2026, in this order. Each step ends with something the household can use, and the workbench stays as the test tool.
 

@@ -59,11 +59,11 @@ Keep one fact in one place and link to it. Mark guesses as guesses. Write in pla
 | Read the invented samples, then score them | `uv run helo-eval read --demo`, then `uv run helo-eval score --demo` |
 | List usable models | `uv run helo-eval readers` |
 | Fetch PaddleOCR's models into `models/paddleocr`, once | `uv run python -m helo.reading.recognition install` |
-| Install the faster engine for Qwen into `models/strata`, once (34 GB). Add `check` to only test it | `uv run python -m helo.reading.strata.install` |
+| Install Strata's engine and Qwen into `models/strata`, once (34 GB). It picks the engine for this computer: Mac or NVIDIA card. Add `check` to only test it | `uv run python -m helo.reading.strata.install` |
 | Read with another model than Helo's usual one | `HELO_READER=unsloth/Qwen4-35B-A3B-MLX-4bit` before a command. `uv run helo-eval readers` lists them |
 | Read pages with another text recognition | `HELO_TEXT_RECOGNITION=paddleocr` or `apple` before a command |
 | Rebuild the invented samples, where they exist | `uv run python samples/make.py` (needs Chrome). Add a name such as `s-de-11` to build only that one |
-| Set up the family app's database | `uv run helo setup` (needs Postgres.app). `helo serve` does it too |
+| Set up the family app's database | `uv run helo setup` (needs PostgreSQL: Postgres.app on a Mac, `docker compose up -d` on a PC with the two addresses from the [README](README.md#try-it)). `helo serve` does it too |
 | Run the database tests against another PostgreSQL | `HELO_TEST_DATABASE_ADMIN=postgresql://localhost:PORT/postgres` before `uv run pytest` |
 | Fill the Demo household with the invented samples | `uv run helo import-letters --demo` |
 | Run the family app with the Demo household | `uv run helo serve --as demo` after `npm run build` in `web/`. This computer only, without signing in |

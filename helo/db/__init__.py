@@ -4,7 +4,7 @@ Two connections, two roles:
   HELO_DATABASE        Helo itself, as helo_app. Sees one household per transaction and nothing else.
   HELO_DATABASE_ADMIN  Setup and migrations, as a user that may create roles and databases. Never used to serve requests.
 
-Postgres.app trusts every program on this Mac, so neither needs a password here. A hosted database will need both
+Postgres.app, and compose.yaml on a PC, trust every program on this computer, so neither needs a password here. A hosted database will need both
 URLs with passwords, kept outside the repository.
 """
 
@@ -23,6 +23,10 @@ OWNER, APP = "helo_owner", "helo_app"  # the same names on every server, see 000
 SCHEMA = "helo"
 DEFAULT_URL = f"postgresql://{APP}@localhost:5432/helo"
 DEFAULT_ADMIN_URL = "postgresql://localhost:5432/helo"
+
+
+NOT_REACHED = ("Helo cannot reach its database. Is PostgreSQL running (on a Mac: Postgres.app; on a PC: docker compose up -d)? If it uses "
+               "another port than 5432, or that port belongs to another program, set HELO_DATABASE and HELO_DATABASE_ADMIN (README).")
 
 
 class DatabaseError(RuntimeError):
@@ -53,7 +57,7 @@ class Database:
         try:
             self.pool.open(wait=True, timeout=10)
         except PoolTimeout as e:
-            raise DatabaseError("Helo cannot reach its database. Is Postgres.app running? Then run `helo setup` once.") from e
+            raise DatabaseError(NOT_REACHED + " Then run `helo setup` once.") from e
         with self.pool.connection() as conn:
             role = conn.execute("SELECT rolsuper OR rolbypassrls AS bypasses FROM pg_roles WHERE rolname = current_user").fetchone()
             ready = conn.execute("SELECT to_regclass('helo.documents') IS NOT NULL AS ready").fetchone()

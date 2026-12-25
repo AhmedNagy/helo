@@ -1,6 +1,6 @@
 """Uses the models already installed with the Unsloth app, without copying them.
 
-Helo starts Unsloth's own Python with `worker.py`. The process runs in a macOS
+Helo starts Unsloth's own Python with `worker.py`. The process runs in a
 sandbox without any network access, so a letter cannot leave this computer
 whatever Unsloth's settings are. It needs neither Unsloth's server nor an API key.
 """
@@ -11,12 +11,11 @@ import atexit
 import json
 import os
 import re
-import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..process import NO_NETWORK, TOO_BIG, ModelProcess
+from ..process import TOO_BIG, ModelProcess, sandbox, without_network
 
 WORKER = Path(__file__).with_name("worker.py")
 CONTEXT = 16_384  # tokens; a letter of eight pages fits
@@ -43,8 +42,14 @@ def _model_folder() -> Path:
     return Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub"
 
 
+def has_python() -> bool:
+    """Whether Unsloth's Python can run a model here, without network. Search by meaning needs no more than that."""
+    return _python().exists() and sandbox() is not None
+
+
 def installed() -> bool:
-    return sys.platform == "darwin" and shutil.which("sandbox-exec") is not None and _python().exists()
+    """Whether the app's own reading models can be used: Helo uses those in Apple's format, on a Mac."""
+    return sys.platform == "darwin" and has_python()
 
 
 def models() -> list[Model]:
@@ -68,8 +73,7 @@ def models() -> list[Model]:
 
 class _Process(ModelProcess):
     def __init__(self):
-        super().__init__("Unsloth", lambda model, folder: ["sandbox-exec", "-p", NO_NETWORK, str(_python()), str(WORKER), model, str(CONTEXT)],
-                         UnslothError)
+        super().__init__("Unsloth", lambda model, folder: without_network([_python(), WORKER, model, CONTEXT]), UnslothError)
 
     def checked(self, text: str) -> str:
         if not text.startswith("Error:"):

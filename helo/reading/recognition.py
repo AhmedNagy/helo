@@ -126,7 +126,7 @@ class Paddle:
             else:
                 params = {"Det.ocr_version": OCRVersion.PPOCRV5, "Det.model_type": ModelType.SERVER, "Det.lang_type": LangDet.MULTI,
                           "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE, "Rec.lang_type": LangRec.ARABIC}
-            self._engines[script] = RapidOCR(params=common | params)
+            self._engines[script] = _counting(RapidOCR(params=common | params))
         return self._engines[script]
 
     def _read(self, script: str, image: Path) -> tuple[list[dict], int]:
@@ -141,8 +141,7 @@ class Paddle:
             raise
         except Exception as e:  # noqa: BLE001 - the kind only: a message could quote the page
             raise RecognitionError(f"PaddleOCR could not read the page ({type(e).__name__}).") from None
-        found = 0 if output is None or getattr(output, "boxes", None) is None else len(output.boxes)
-        return convert(output, size), found
+        return convert(output, size), self._engine(script).found
 
     def lines(self, image: Path) -> list[dict]:
         """Latin script first. The Latin model cannot write Arabic letters: on an Arabic page most lines it finds come back
@@ -154,6 +153,21 @@ class Paddle:
                 return latin
             arabic, _ = self._read("arabic", image)
             return arabic if arabic_share(" ".join(l["text"] for l in arabic)) > ARABIC_SHARE else latin
+
+
+def _counting(engine):
+    """Makes RapidOCR say how many lines it found on the last page, as `found`. Its result leaves out the lines it could not
+    read, so a clean Arabic page looked like a short Latin one, and its deadline was missed (25 December 2026)."""
+    detect, engine.found = engine.detect_and_crop, 0
+
+    def counted(*args, **more):
+        engine.found = 0  # nothing found is an error in there
+        cut, result = detect(*args, **more)
+        engine.found = len(cut)
+        return cut, result
+
+    engine.detect_and_crop = counted
+    return engine
 
 
 def _box(points, width: int, height: int) -> list[float]:
@@ -195,15 +209,18 @@ def install(folder: Path | None = None) -> list[str]:
     engine.available = lambda: (True, "")  # type: ignore[method-assign]  # let RapidOCR fetch what is missing
     for script in ("latin", "arabic"):
         engine._engine(script)  # loading makes RapidOCR fetch the files it needs
-    blank = engine.folder / "blank.png"
-    from PIL import Image
+    line = engine.folder / "line.png"
+    from PIL import Image, ImageDraw, ImageFont
 
-    Image.new("RGB", (64, 32), "white").save(blank)
+    # The recognisers are only fetched once there is a line to read. An empty picture has none, and left one out on Linux.
+    picture = Image.new("RGB", (640, 160), "white")
+    ImageDraw.Draw(picture).text((40, 50), "Helo 12.01.2027", fill="black", font=ImageFont.load_default(48))
+    picture.save(line)
     try:
         for script in ("latin", "arabic"):
-            engine._engine(script)(str(blank))  # the recognisers are only fetched on first use
+            engine._engine(script)(str(line))
     finally:
-        blank.unlink(missing_ok=True)
+        line.unlink(missing_ok=True)
     out = []
     for name, wanted in PADDLE_FILES.items():
         path = engine.folder / name

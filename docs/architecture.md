@@ -67,7 +67,7 @@ Every record except the household itself carries a household identifier. The dat
 | Database | PostgreSQL, also used as job queue. **Decided** ([D47](decisions.md)). Plain SQL and psycopg, no ORM ([D51](decisions.md)) | One system to run; can enforce household separation by row |
 | Interface | Web app installable on the phone, in TypeScript with React and Vite. **Decided** ([D53](decisions.md)) | One interface for all tiers; React Native later for native apps |
 | Models | Any server with an OpenAI-compatible interface, chosen by task and language ([D57](decisions.md)) | Local and hosted models become a setting |
-| Packaging | Containers, except the model server on a Mac | Same setup everywhere |
+| Packaging | Containers, except the model server on a Mac. On a PC, only the database runs in one so far (`compose.yaml`) | Same setup everywhere |
 
 ## The family app today
 
@@ -75,15 +75,15 @@ Built from 18 December 2026 in [Phase 2](roadmap.md#phase-2-first-version). It r
 
 ```mermaid
 flowchart TB
-  B["Browser on the Mac or a phone at home<br/>the React app, web/"]
+  B["Browser on this computer or a phone at home<br/>the React app, web/"]
   SP["Setup page, plain, port 8401<br/>only Helo's certificate"]
 
-  subgraph mac["One Mac, works offline"]
+  subgraph mac["One Mac or PC, works offline"]
     S["App server<br/>helo serve, port 8400<br/>helo/app/server.py"]
     W["Worker<br/>one letter at a time<br/>helo/app/worker.py"]
     P["Reading pipeline<br/>helo/reading, unchanged"]
     C[("Cache on disk<br/>page pictures, copies of originals<br/>~/Library/Application Support/Helo")]
-    subgraph pg["PostgreSQL in Postgres.app"]
+    subgraph pg["PostgreSQL: Postgres.app on a Mac, compose.yaml on a PC"]
       T[("Households, letters, original files,<br/>readings, facts, deadlines,<br/>answers, changes, jobs, access log")]
     end
   end
@@ -135,7 +135,7 @@ The app asks every three seconds while a question waits. It shows the values fir
 `helo/reading/recognition.py` ([D74](decisions.md)) puts every engine behind one interface: a picture of a page in, lines out, each with text, confidence, a box from the top left, its slope and its words. The rest of the reading never knows which engine read the page. Two engines exist:
 
 - **Apple's** (`apple`), through the Swift helper, on a Mac. The default there.
-- **PaddleOCR** (`paddleocr`), PaddleOCR's models through ONNX Runtime with RapidOCR, on any computer. German and English with PP-OCRv6, one model for Latin script; Arabic with PP-OCRv5's Arabic model. A page is read as Latin script first; when a quarter of the lines found come back empty or doubtful, it is read as Arabic too. The five model files are in `models/paddleocr`, pinned by SHA-256, fetched once by `uv run python -m helo.reading.recognition install`. Reading never downloads.
+- **PaddleOCR** (`paddleocr`), PaddleOCR's models through ONNX Runtime with RapidOCR, on any computer. German and English with PP-OCRv6, one model for Latin script; Arabic with PP-OCRv5's Arabic model, which leaves out digits ([measured](evaluation.md#text-recognition-20-december-2026)). So the model that can see copies the text of those lines (`arabic.py`, [D87](decisions.md)), and no number copied that way is certain. A page is read as Latin script first; when a quarter of the lines found cannot be read or are doubtful, it is read as Arabic too. The five model files are in `models/paddleocr`, pinned by SHA-256, fetched once by `uv run python -m helo.reading.recognition install`. Reading never downloads.
 
 `HELO_TEXT_RECOGNITION` chooses the engine. Each reading records the engine's version in `text_recognition`, and each engine keeps its own page cache (`pages.index_name`), so pages read by one are never taken for another's. A new engine is one class and one line in `ENGINES`.
 
@@ -264,8 +264,10 @@ Phase 1 runs [the steps above](#how-a-document-is-processed) on one Mac, with fi
 | `helo/deadlines/` | Calendar, rules, and combining a rule with what the letter says. No AI |
 | `helo/reading/` | `pages` (text with positions), `rows` (answers back to their questions), `forms` (ticks and filled-in fields), `look` (second reading of the picture), `extract` (what the model is asked), `check` (does it stand in the letter?), `explain`, `important` (what one needs to know besides deadlines), `deep` (the detailed explanation), `questions` (what such a letter normally answers), `models` (who may read what), `pipeline` |
 | `helo/reading/recognition.py` | Text recognition behind one switch: Apple's or PaddleOCR |
+| `helo/reading/arabic.py` | Arabic pages found by PaddleOCR, copied by the model that can see |
 | `helo/reading/mac/` | Apple's text recognition and built-in model, in Swift |
-| `helo/reading/process.py` | A model in a program of its own, without network. Only one is loaded at a time |
+| `helo/reading/hardware.py` | Which graphics processor this computer has: Apple's or an NVIDIA card, or what is missing |
+| `helo/reading/process.py` | A model in a program of its own, and the sandbox without network. Only one is loaded at a time |
 | `helo/reading/strata/` | Qwen4 through Strata's engine, and its installer |
 | `helo/reading/unsloth/` | Uses models installed with the Unsloth app, without copying them |
 | `evaluation/` | Storage, scoring, command line, terminal output and the workbench |
@@ -435,12 +437,15 @@ sequenceDiagram
 - **The detailed explanation is checked point by point.** The model names the lines each point rests on. Code marks a point if its numbers or dates do not stand there, if it rests on an empty box, if it contradicts the answer in the form, or if the sentence breaks off. It drops advice. If the model stops before the end, Helo goes on from there. Then it lists every line with an amount, date, tick or answer that no point mentions. It is written on request and kept with the reading.
 - **Usual questions only get pointers.** For each kind of letter, code holds a list of questions, such as "What is the rent?". The model answers with numbers of explained points, or of lines in the letter, and never with text. So it cannot add a claim. Code refuses an answer without the amount, date or subject the question needs. No question asks for a deadline.
 - **Explanations are in English unless other languages are chosen**, in the workbench under “Explain in” or with `helo-eval read --explain en,de,ar`. Each language is a separate request to the model.
-- **One usual model.** `DEFAULT` in `models.py` names it: Qwen4 35B through Strata ([D78](decisions.md)). Where Strata is not installed, `FALLBACK` reads, the same model through the Unsloth app. `HELO_READER` overrides both on one computer. After a change of model, letters keep the reading they have, and the family app offers to read them again; a detailed explanation needs that first. If it is missing, Helo reports that instead of using a weaker one.
+- **One usual model.** `DEFAULT` in `models.py` names it: Qwen4 35B through Strata ([D78](decisions.md)). Where Strata is not installed, on a Mac `FALLBACK` reads, the same model through the Unsloth app; on a PC Helo says how to install it. `HELO_READER` overrides both on one computer. After a change of model, letters keep the reading they have, and the family app offers to read them again; a detailed explanation needs that first. If it is missing, Helo reports that instead of using a weaker one.
 - **Real documents go to local models only.** `check_allowed` in `models.py` is the one place that decides. Local means this computer or a numbered address in the home network. Ollama's hosted models count as outside, although their address looks local.
-- **Strata's engine is driven directly, not through its server.** The server only checks the form of an answer afterwards. The engine asks before every step which words are allowed, and `strata/worker.py` answers with masks made from the form (llguidance). The engine and the program that turns a picture into words are children of the worker, in the same sandbox without network. The worker runs in the Unsloth app's Python, which has the two libraries it needs.
+- **Strata's engine is driven directly, not through its server.** The server only checks the form of an answer afterwards. The engine asks before every step which words are allowed, and `strata/worker.py` answers with masks made from the form (llguidance). The engine and the program that turns a picture into words are children of the worker, in the same sandbox without network. The worker needs two libraries, a tokenizer and llguidance: on a Mac it runs in the Unsloth app's Python, which has them, on a PC in Helo's own.
+- **The computer is recognised, not configured** (`hardware.py`, [D86](decisions.md)). It answers `metal` for a Mac with Apple silicon and `cuda` for a Linux PC with an NVIDIA card that the pinned engine supports; otherwise it says what is missing: no driver, too old, too little memory. Of several cards, the one with the most memory reads, unless `CUDA_VISIBLE_DEVICES` names one. The installer, the worker's settings (`OPTIONS` in `strata/worker.py`) and the usual model follow from the answer. The model file is the same on both. An installation remembers which computer it was made for, so a folder copied from the other one is not used.
+- **On an NVIDIA card the model is split.** The card holds the parts used most, as many as fit, and the processor computes the rest from the computer's memory. So a card of 8 GB reads with a model of 20 GB, slower than one that holds it all. What the card holds stays the same while it reads, so that a letter gets the same answers again ([measured](evaluation.md#on-a-pc-with-an-nvidia-card-25-december-2026)). Search by meaning stays off the card, because the reading model fills it.
+- **The sandbox without network** is macOS's own on a Mac and bubblewrap on Linux: a network of its own with nothing in it, not even this computer's other programs, and `/run` hidden, where programs such as Docker listen. Helo tries it once before it relies on it. Where it does not work, no model is offered.
 - **A letter cannot write the model's own marks.** The chat format has marks such as `<|im_end|>`. With Strata, text from a letter is turned into ordinary words even if it spells out such a mark (rule 8).
-- **Strata's faster scoring is switched off** (`STRATA_METAL_QSA_SCORE_T=0`). Above 2,048 words the model attends only to the words that score highest, and the fast scoring gave wrong scores on the M1 Max ([what happened](evaluation.md#strata-as-a-faster-engine-21-december-2026)). `uv run python -m helo.reading.strata.install check` repeats the test on any Mac.
-- **Unsloth models run without any network access.** Helo starts Unsloth's own Python in a macOS sandbox that blocks the network, and passes letters through a pipe. It needs neither Unsloth's server nor an API key. A test checks the block. A model that loads but has too little memory to answer is reported as such and unloaded.
+- **Strata's faster scoring is switched off** (`STRATA_METAL_QSA_SCORE_T=0`). Above 2,048 words the model attends only to the words that score highest, and the fast scoring gave wrong scores on the M1 Max ([what happened](evaluation.md#strata-as-a-faster-engine-21-december-2026)). `uv run python -m helo.reading.strata.install check` repeats the test on any computer. This setting is the Mac's only.
+- **Unsloth models run without any network access.** Helo starts Unsloth's own Python in the sandbox that blocks the network, and passes letters through a pipe. It needs neither Unsloth's server nor an API key. A test checks the block. A model that loads but has too little memory to answer is reported as such and unloaded.
 - **A letter's pages are prepared once, completely, by one task at a time** (`load_pages`). Opening a letter and reading it can start together. Before 17 December 2026 both wrote the same picture, and text recognition could see half of it: a line with an appointment went missing without any warning.
 - **The workbench is no place for everyday letters.** Until 21 December 2026 it also had a simple page, “My letters”. The family app replaced it ([D76](decisions.md)). Letters once added there are still in the private folder as the set `household`, are never scored, and move to the family app with `helo import-letters`.
 - **Files are opened in a separate process**, and their type is judged by content.
@@ -455,7 +460,7 @@ sequenceDiagram
 | Machine | Use |
 |---|---|
 | MacBook Pro M1 Max, 32 GB | Main machine: development and mid-size models |
-| PC with RTX 2070 (8 GB), 32 GB RAM | Optional: small models, long test runs, test server |
+| PC with RTX 2070 (8 GB), 32 GB RAM, Linux Mint 22 | Runs Helo with the same model since 25 December 2026 ([D86](decisions.md)) |
 
 **Containers on macOS cannot use the Mac's GPU.** [Docker confirms this](https://www.docker.com/blog/docker-model-runner-vllm-metal-macos/). Run the model server directly on macOS and let the containers reach it over HTTP.
 
